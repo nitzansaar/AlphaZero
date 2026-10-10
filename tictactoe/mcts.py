@@ -54,15 +54,19 @@ class MonteCarloTreeSearch:
         return root_node
 
     def backup(self, mtc_steps, winner, player, value):
+        # Each node's Q is from the perspective of the player who moved into it
+        # (its parent's player), i.e. the opposite of node.player.
+        leaf_player = mtc_steps[-1].player
         for node in reversed(mtc_steps):
             node.total_visits_N += 1
             if winner == None:
-                value = value # game not over, use nn estimated value
+                # nn value is from the leaf's side-to-move perspective
+                node_value = -value if node.player == leaf_player else value
             elif winner == 0:
-                value = 0
+                node_value = 0
             else:
-                value = -1 if winner == node.player else 1
-            node.total_action_value_of_next_state_W = node.total_action_value_of_next_state_W + value
+                node_value = -1 if winner == node.player else 1
+            node.total_action_value_of_next_state_W = node.total_action_value_of_next_state_W + node_value
             node.mean_action_value_of_next_state_Q = node.total_action_value_of_next_state_W / node.total_visits_N # update the mean action value of the next state
 
     def run_simulation(self, root_node, num_simulations=1600, player=1): # run the simulation for the given number of simulations
@@ -102,7 +106,8 @@ class MonteCarloTreeSearch:
         # exploit: select the action with the most visits
         # explore: select the action with the probability of the visits
         if mode=="exploit":
-            action_index = max(visits,key=lambda t: t[1])[0]
+            # most visits; ties (common when the search is spread thin) go to the higher prior
+            action_index = max(visits, key=lambda t: (t[1], node.children[t[0]].prior_probs_P))[0]
         elif mode=="explore":
             visit_options = [k for k, v in node.children.items()] # list of action indices
             probs = [v.total_visits_N ** (1 / temperature) for k, v in node.children.items()] # list of probabilities

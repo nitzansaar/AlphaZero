@@ -24,4 +24,6 @@ WORKDIR /app/tictactoe
 
 EXPOSE 5001
 
-CMD ["sh", "-c", "gunicorn --workers 1 --timeout ${GUNICORN_TIMEOUT} --max-requests ${GUNICORN_MAX_REQUESTS} --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER} --bind 0.0.0.0:${PORT} play_human_vs_bot_flask:app"]
+# --preload: the app (model + fallback session secret) is loaded once in the
+# gunicorn master, so worker recycles from --max-requests keep sessions valid.
+CMD ["sh", "-c", "gunicorn --preload --workers 1 --timeout ${GUNICORN_TIMEOUT} --max-requests ${GUNICORN_MAX_REQUESTS} --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER} --bind 0.0.0.0:${PORT} play_human_vs_bot_flask:app"]

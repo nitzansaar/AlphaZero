@@ -3,6 +3,8 @@ import numpy as np
 from glob import glob
 import torch
 from flask import Flask, render_template, request, jsonify, session
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 import secrets
 
 from config import Config as cfg
@@ -12,6 +14,13 @@ from value_policy_function import ValuePolicyNetwork
 from model import NeuralNetwork
 
 app = Flask(__name__)
+# Cloud Run terminates TLS at its proxy; trust X-Forwarded-* so absolute URLs
+# (e.g. the og:image link preview) come out as https://<public host>/...
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+# Sessions live in a signed cookie, so every worker must share one key. The
+# Dockerfile runs gunicorn with --preload so this fallback is generated once in
+# the master and survives worker recycles; set FLASK_SECRET_KEY when running
+# more than one instance.
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
 
 # Upper bound on MCTS simulations per bot move. Each simulation is a sequential
@@ -110,6 +119,17 @@ def initialize_game():
     return game, mcts, policy_value_network
 
 
+@app.errorhandler(Exception)
+def handle_unexpected_error(e):
+    """Return JSON for crashes in the API routes so the page can show a proper message."""
+    if isinstance(e, HTTPException):
+        return e
+    app.logger.exception("Unhandled error on %s", request.path)
+    if request.path in ('/', '/game'):
+        return "Something went wrong. Refresh the page to try again.", 500
+    return jsonify({'success': False, 'error': 'Internal server error'}), 500
+
+
 @app.route('/')
 def settings():
     """Show settings page."""
@@ -189,7 +209,15 @@ def make_move():
     if 'state' not in session:
         return jsonify({'error': 'No game in progress'}), 400
 
-    action_index = int(request.json.get('action_index'))
+    if session.get('game_over', False) or session['current_player'] != session['human_player']:
+        return jsonify({'success': False, 'error': 'Not your turn'}), 400
+
+    try:
+        action_index = int((request.get_json(silent=True) or {}).get('action_index'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Invalid move'}), 400
+    if not 0 <= action_index < cfg.ACTION_SIZE:
+        return jsonify({'success': False, 'error': 'Invalid move'}), 400
 
     state = np.array(session['state'])
     game, _, _ = initialize_game()
@@ -197,7 +225,7 @@ def make_move():
     # Validate move
     valid_moves = game.get_valid_moves(state)
     if valid_moves[action_index] != 1:
-        return jsonify({'error': 'Invalid move'}), 400
+        return jsonify({'success': False, 'error': 'Invalid move'}), 400
 
     # Make move
     state[action_index] = session['current_player']
@@ -227,6 +255,9 @@ def bot_move():
 
     if session.get('game_over', False):
         return jsonify({'error': 'Game is over'}), 400
+
+    if session['current_player'] == session['human_player']:
+        return jsonify({'success': False, 'error': 'Not the bot\'s turn'}), 400
 
     state = np.array(session['state'])
     current_player = session['current_player']
@@ -303,6 +334,14 @@ def bot_move():
         'top_moves': top_moves,
         'game_over': False
     })
+
+
+# Load the model at import time so the first visitor doesn't pay for it (and,
+# with gunicorn --preload, it's loaded once and shared by forked workers).
+try:
+    initialize_game()
+except Exception as e:
+    print(f"Model preload failed, will retry on first request: {e}")
 
 
 if __name__ == '__main__':

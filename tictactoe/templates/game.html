@@ -3,586 +3,694 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connect Five</title>
+    <meta name="description" content="Play Gomoku against Bud, an AlphaZero-style AI trained from scratch through self-play. Watch its tree search think in real time.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Can you beat Bud at Gomoku?">
+    <meta property="og:description" content="Bud is an AlphaZero-style AI I trained from scratch through self-play, using a neural network and Monte Carlo tree search. See what it's thinking as you play.">
+    <meta property="og:url" content="{{ request.url_root }}">
+    <meta property="og:image" content="{{ url_for('static', filename='og-image.png', _external=True) }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Can you beat Bud at Gomoku?">
+    <meta name="twitter:description" content="Bud is an AlphaZero-style AI I trained from scratch through self-play. See what it's thinking as you play.">
+    <meta name="twitter:image" content="{{ url_for('static', filename='og-image.png', _external=True) }}">
+    <title>Play Gomoku against Bud</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #F0F0F0;
-            margin: 0;
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            box-sizing: border-box;
-            min-height: 100vh;
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas:
+                "title"
+                "turn"
+                "board"
+                "controls"
+                "visits";
+            gap: 16px;
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 16px;
         }
-        * {
-            box-sizing: inherit;
-        }
-        #status {
-            width: min(720px, 100%);
-            background-color: #90EE90;
-            color: black;
-            text-align: center;
-            font-size: 18px;
-            font-weight: bold;
-            padding: 15px;
-            margin-bottom: 10px;
-            border-radius: 5px;
-        }
-        #status.bot-thinking {
-            background-color: #FFFF99;
-        }
-        #canvas-container {
-            width: min(720px, 100%);
-            margin: 10px 0;
-        }
-        #gameCanvas {
-            display: block;
-            width: 100%;
-            height: auto;
-            aspect-ratio: 1 / 1;
-            background: white;
-            border: 2px solid #333;
-            cursor: pointer;
-            touch-action: manipulation;
-        }
-        #heatmap-container {
-            width: min(720px, 100%);
-            margin: 10px 0;
-        }
-        #heatmap-container label {
-            cursor: pointer;
-            font-size: 12px;
-        }
-        #visit-counts-container {
-            width: min(720px, 100%);
-            margin: 10px 0;
-            background: white;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            padding: 15px;
-            display: none;
-        }
-        #visit-counts-container h3 {
-            margin: 0 0 10px 0;
-            font-size: 14px;
-            color: #333;
-        }
-        #visit-counts-list {
-            font-family: 'Courier New', monospace;
-            font-size: 12px;
-            max-height: 200px;
-            overflow-y: auto;
-        }
-        .visit-count-item {
-            padding: 3px 0;
-            border-bottom: 1px solid #f0f0f0;
-        }
-        .visit-count-item:last-child {
-            border-bottom: none;
-        }
-        .visit-count-position {
-            display: inline-block;
-            width: 60px;
-            font-weight: bold;
-            color: #2196F3;
-        }
-        .visit-count-value {
-            color: #666;
-        }
-        #controls {
-            margin: 10px 0;
-        }
-        button {
-            font-size: 14px;
-            padding: 8px 20px;
-            margin: 0 5px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: opacity 0.2s;
-        }
-        button:hover {
-            opacity: 0.9;
-        }
-        .new-game-btn {
-            background-color: #2196F3;
-            color: white;
-        }
-        .settings-btn {
-            background-color: #9E9E9E;
-            color: white;
+        .title { grid-area: title; }
+        .turn { grid-area: turn; }
+        .board-wrap { grid-area: board; }
+        .controls { grid-area: controls; }
+        .visits { grid-area: visits; }
+
+        @media (min-width: 900px) {
+            .layout {
+                grid-template-columns: minmax(0, 1fr) 300px;
+                grid-template-rows: auto auto auto 1fr;
+                grid-template-areas:
+                    "board title"
+                    "board turn"
+                    "board controls"
+                    "board visits";
+                column-gap: 40px;
+                row-gap: 24px;
+                padding: 24px;
+                align-items: start;
+            }
+            .board-wrap {
+                width: min(100%, calc(100vh - 48px));
+            }
         }
 
-        /* Game Over Modal */
-        .modal {
-            display: none;
-            position: fixed;
-            z-index: 1000;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0,0,0,0.4);
+        .title {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
         }
-        .modal-content {
-            background-color: #fefefe;
-            margin: 10% auto;
-            padding: 0;
-            border-radius: 10px;
-            width: min(400px, calc(100vw - 24px));
-            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-            position: relative;
+        .title h1 {
+            font-size: var(--t-md);
+            font-weight: 700;
         }
-        .modal-close {
+        .title a {
+            font-size: var(--t-sm);
+            color: var(--muted);
+        }
+
+        .turn {
+            display: grid;
+            grid-template-columns: 28px 1fr;
+            column-gap: 12px;
+            row-gap: 14px;
+            align-items: center;
+        }
+        .turn-stone {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.4);
+        }
+        .turn-stone.black { background: radial-gradient(circle at 35% 30%, #5a5a5a, #0e0e0e 70%); }
+        .turn-stone.white { background: radial-gradient(circle at 35% 30%, #ffffff, #d8d2c4 70%); box-shadow: inset 0 0 0 1px rgba(36, 24, 11, 0.25), 1px 2px 4px rgba(0, 0, 0, 0.25); }
+        .turn-stone.none { background: transparent; box-shadow: none; }
+        #status {
+            font-size: var(--t-lg);
+            line-height: 1.25;
+        }
+        #status-detail {
+            grid-column: 2;
+            color: var(--muted);
+            font-size: var(--t-sm);
+            margin-top: -8px;
+        }
+        #status-detail:empty { display: none; }
+        .result-actions {
+            grid-column: 1 / -1;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .result-actions[hidden] { display: none; }
+
+        .board-wrap { position: relative; }
+        .board-wrap canvas { cursor: pointer; touch-action: manipulation; transition: box-shadow 0.4s; }
+        .board-wrap.won canvas { box-shadow: 0 0 0 5px var(--win), 0 14px 32px rgba(36, 24, 11, 0.2); }
+        .board-wrap.lost canvas { box-shadow: 0 0 0 5px var(--loss), 0 14px 32px rgba(36, 24, 11, 0.2); }
+
+        .result {
             position: absolute;
-            top: 8px;
-            right: 12px;
-            background: transparent;
-            color: white;
-            border: none;
-            font-size: 22px;
-            font-weight: bold;
-            cursor: pointer;
-            padding: 0;
-            margin: 0;
-            line-height: 1;
-            opacity: 0.85;
-            z-index: 1;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            border-radius: 6px;
+            background: rgba(36, 24, 11, 0.4);
+            animation: result-in 0.3s ease-out both;
         }
-        .modal-close:hover {
-            opacity: 1;
-        }
-        .modal-header {
-            padding: 30px;
+        .result[hidden] { display: none; }
+        .result-card {
+            width: min(100%, 380px);
+            padding: 28px 24px 22px;
+            border-radius: 12px;
+            background: #FFFDF8;
+            border: 3px solid var(--text);
+            box-shadow: 0 20px 50px rgba(36, 24, 11, 0.3);
             text-align: center;
-            color: white;
-            font-size: 24px;
-            font-weight: bold;
-            border-radius: 10px 10px 0 0;
+            animation: card-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
         }
-        .modal-header.win {
-            background-color: #4CAF50;
+        .result-card.win { border-color: var(--win); }
+        .result-card.loss { border-color: var(--loss); }
+        .result-card h2 {
+            font-size: clamp(2.25rem, 7vw, 3.25rem);
+            line-height: 1;
+            margin-bottom: 10px;
         }
-        .modal-header.lose {
-            background-color: #f44336;
+        .result-card.win h2 { color: var(--win); }
+        .result-card.loss h2 { color: var(--loss); }
+        .result-card p {
+            color: var(--muted);
+            margin-bottom: 20px;
         }
-        .modal-header.draw {
-            background-color: #9E9E9E;
-        }
-        .modal-body {
-            padding: 20px;
-        }
-        .modal-button {
+        .result-card .btn {
+            display: block;
             width: 100%;
-            padding: 12px;
-            margin: 5px 0;
-            font-size: 14px;
+            text-align: center;
+            margin-top: 8px;
         }
-        .play-again-btn {
-            background-color: #4CAF50;
-            color: white;
+        .result-card .link {
+            font: inherit;
+            font-size: var(--t-sm);
+            background: none;
+            border: none;
+            color: var(--muted);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            cursor: pointer;
+            margin-top: 12px;
+            padding: 6px;
         }
-        .switch-sides-btn {
-            background-color: #2196F3;
-            color: white;
+        .result-card .link:hover { color: var(--text); }
+        @media (max-width: 420px) {
+            .result { padding: 8px; }
+            .result-card { padding: 18px 16px 12px; }
+            .result-card h2 { font-size: 2rem; margin-bottom: 6px; }
+            .result-card p { margin-bottom: 12px; font-size: var(--t-sm); }
+            .result-card .btn { padding: 0.65rem 1rem; margin-top: 6px; }
+            .result-card .link { margin-top: 6px; }
         }
-        .main-menu-btn {
-            background-color: #9E9E9E;
-            color: white;
+        @keyframes result-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes card-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            .result, .result-card { animation: none; }
         }
-        @media (max-width: 480px) {
-            body {
-                padding: 8px;
-            }
-            #status {
-                font-size: 16px;
-                padding: 12px;
-            }
-            #controls {
-                display: flex;
-                gap: 8px;
-                flex-wrap: wrap;
-                justify-content: center;
-            }
-            button {
-                margin: 0;
-            }
+        .board-wrap canvas.waiting { cursor: progress; }
+
+        .switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            font-size: var(--t-base);
         }
+        .switch input {
+            appearance: none;
+            -webkit-appearance: none;
+            margin: 0;
+            width: 40px;
+            height: 22px;
+            border-radius: 11px;
+            background: rgba(36, 24, 11, 0.5);
+            position: relative;
+            cursor: pointer;
+            flex: none;
+            transition: background-color 0.15s;
+        }
+        .switch input::after {
+            content: "";
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            transition: transform 0.15s;
+        }
+        .switch input:checked { background: var(--signal); }
+        .switch input:checked::after { transform: translateX(18px); }
+
+        .visits h2 {
+            font-size: var(--t-base);
+            font-weight: 700;
+        }
+        .visits .note {
+            color: var(--muted);
+            font-size: var(--t-sm);
+            margin: 2px 0 10px;
+        }
+        #visit-counts-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            max-height: 320px;
+            overflow-y: auto;
+            font-variant-numeric: tabular-nums;
+        }
+        #visit-counts-list li {
+            display: grid;
+            grid-template-columns: 4.5rem 1fr 2.5rem;
+            align-items: center;
+            gap: 10px;
+            padding: 5px 0;
+            border-bottom: 1px solid var(--rule);
+            font-size: var(--t-sm);
+        }
+        #visit-counts-list .sq { font-weight: 700; }
+        #visit-counts-list .played {
+            font-weight: 400;
+            color: #A8461A;
+            margin-left: 4px;
+        }
+        #visit-counts-list .bar {
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(36, 24, 11, 0.08);
+            overflow: hidden;
+        }
+        #visit-counts-list .bar i {
+            display: block;
+            height: 100%;
+            background: var(--heat);
+        }
+        #visit-counts-list .n { text-align: right; color: var(--muted); }
+        #visit-counts-list li.chosen .n { color: var(--text); }
     </style>
 </head>
 <body>
-    <div id="status">Loading...</div>
+    <main class="layout">
+        <header class="title">
+            <h1>Gomoku</h1>
+            <a href="/">New game</a>
+        </header>
 
-    <div id="canvas-container">
-        <canvas id="gameCanvas" width="720" height="720"></canvas>
-    </div>
+        <section class="turn" aria-live="polite">
+            <span id="turn-stone" class="turn-stone none" aria-hidden="true"></span>
+            <p id="status">Loading the game…</p>
+            <p id="status-detail"></p>
+            <div id="result-actions" class="result-actions" hidden>
+                <button id="play-again" class="btn btn-primary" onclick="playAgain()">Play again</button>
+                <button id="switch-sides" class="btn btn-secondary" onclick="switchSides()">Switch colors</button>
+            </div>
+        </section>
 
-    <div id="heatmap-container">
-        <label>
-            <input type="checkbox" id="showHeatmap" checked>
-            Show MCTS heatmap (last bot search)
-        </label>
-    </div>
-
-    <div id="visit-counts-container">
-        <h3>MCTS Visit Counts</h3>
-        <div id="visit-counts-list"></div>
-    </div>
-
-    <div id="controls">
-        <button id="showOptionsBtn" class="new-game-btn" onclick="showGameOverOptions()" style="display: none;">Show Options</button>
-        <button class="new-game-btn" onclick="goToSettings()">Main Menu</button>
-    </div>
-
-    <!-- Game Over Modal -->
-    <div id="gameOverModal" class="modal">
-        <div class="modal-content">
-            <button class="modal-close" onclick="closeGameOverModal()" title="Review board">&times;</button>
-            <div id="modalHeader" class="modal-header">Game Over</div>
-            <div class="modal-body">
-                <button class="modal-button play-again-btn" onclick="playAgain()">Play Again</button>
-                <button class="modal-button switch-sides-btn" onclick="switchSides()">Switch Sides</button>
-                <button class="modal-button main-menu-btn" onclick="mainMenu()">Main Menu</button>
-                <button class="modal-button" onclick="closeGameOverModal()" style="background-color: #E0E0E0; color: #333;">Review Board</button>
+        <div class="board-wrap">
+            <canvas id="board" class="board" tabindex="0"
+                    aria-label="Game board. Click a square, or use the arrow keys and Enter, to place a stone."></canvas>
+            <p id="cursor-announcer" class="sr-only" aria-live="polite"></p>
+            <div id="result" class="result" hidden>
+                <div id="result-card" class="result-card" role="dialog" aria-labelledby="result-title" aria-describedby="result-text">
+                    <h2 id="result-title"></h2>
+                    <p id="result-text"></p>
+                    <button id="result-again" class="btn btn-primary" onclick="playAgain()"></button>
+                    <button id="result-switch" class="btn btn-secondary" onclick="switchSides()"></button>
+                    <button class="link" onclick="hideResult()">See the final board</button>
+                </div>
             </div>
         </div>
-    </div>
 
+        <div class="controls">
+            <label class="switch">
+                <input type="checkbox" id="showHeatmap" checked>
+                Show the AI's search heatmap
+            </label>
+        </div>
+
+        <section id="visit-counts-container" class="visits" hidden>
+            <h2>MCTS visit counts</h2>
+            <p class="note" id="visit-note"></p>
+            <ol id="visit-counts-list"></ol>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='board.js') }}"></script>
     <script>
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-        const CELL_SIZE = 80;
-        const BOARD_SIZE = 9;
-        const COLOR_X = '#FF0000';
-        const COLOR_O = '#0000FF';
-        const COLOR_GRID = '#333333';
-        const COLOR_HIGHLIGHT = '#FFFFCC';
+        const canvas = document.getElementById('board');
+        const ctx = Goban.setup(canvas);
+        const N = Goban.N;
+        const COLOR_NAME = { 1: 'black', '-1': 'white' };
 
         let gameState = null;
-        let hoverRow = -1;
-        let hoverCol = -1;
         let processingMove = false;
+        let hoverIdx = -1;
+        let cursorIdx = 40;
+        let usingKeyboard = false;
+        let lastMoveIdx = -1;
+        const animating = {};      // idx -> start time of its drop-in animation
+        let fiveLineStart = null;
+        let renderQueued = false;
 
-        // Initialize
+        // One animation-frame chain at a time, however many things ask for a redraw
+        function requestRender() {
+            if (renderQueued) return;
+            renderQueued = true;
+            requestAnimationFrame(t => {
+                renderQueued = false;
+                render(t);
+            });
+        }
+
+        // Parse a JSON response even when the server sent an error page instead
+        function readJSON(response) {
+            return response.json().catch(() => ({ success: false, error: `server error ${response.status}` }))
+                .then(data => ({ ok: response.ok, status: response.status, data }));
+        }
+
+        const CONNECTION_LOST = ['Lost the connection to the server.', 'Refresh the page to pick up where you left off.'];
+
         loadGameState();
 
-        // Event listeners
-        canvas.addEventListener('click', handleClick);
-        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('click', event => {
+            usingKeyboard = false;
+            tryMove(Goban.indexAt(canvas, event.clientX, event.clientY));
+        });
+        canvas.addEventListener('mousemove', event => {
+            usingKeyboard = false;
+            const idx = Goban.indexAt(canvas, event.clientX, event.clientY);
+            if (idx !== hoverIdx) {
+                hoverIdx = idx;
+                render();
+            }
+        });
+        canvas.addEventListener('mouseleave', () => {
+            hoverIdx = -1;
+            render();
+        });
+        canvas.addEventListener('keydown', event => {
+            const moves = { ArrowUp: -N, ArrowDown: N, ArrowLeft: -1, ArrowRight: 1 };
+            if (event.key in moves) {
+                event.preventDefault();
+                const col = cursorIdx % N;
+                if ((event.key === 'ArrowLeft' && col === 0) || (event.key === 'ArrowRight' && col === N - 1)) return;
+                const next = cursorIdx + moves[event.key];
+                if (next >= 0 && next < N * N) cursorIdx = next;
+                usingKeyboard = true;
+                announceCursor();
+                render();
+            } else if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                usingKeyboard = true;
+                tryMove(cursorIdx);
+            }
+        });
+        canvas.addEventListener('focus', () => {
+            if (canvas.matches(':focus-visible')) {
+                usingKeyboard = true;
+                announceCursor();
+                render();
+            }
+        });
+        canvas.addEventListener('blur', () => {
+            usingKeyboard = false;
+            render();
+        });
         document.getElementById('showHeatmap').addEventListener('change', () => {
             updateVisitCountsDisplay();
-            drawBoard();
+            render();
         });
 
+        function announceCursor() {
+            if (!gameState) return;
+            const v = gameState.state[cursorIdx];
+            const what = v === 0 ? 'empty' : `${COLOR_NAME[v]} stone`;
+            document.getElementById('cursor-announcer').textContent = `${Goban.squareName(cursorIdx)}, ${what}`;
+        }
+
+        function canHumanMove() {
+            return gameState && gameState.is_human_turn && !gameState.game_over && !processingMove;
+        }
+
         function loadGameState() {
-            fetch('/get_state')
-                .then(response => response.json())
-                .then(data => {
+            return fetch('/get_state')
+                .then(readJSON)
+                .then(({ ok, status, data }) => {
+                    if (status === 400) {
+                        // No game in this session (e.g. it expired): back to the start page
+                        window.location.href = '/';
+                        return;
+                    }
+                    if (!ok) {
+                        setStatus("Couldn't load the game.", 'Refresh the page to try again.');
+                        return;
+                    }
+                    noteNewStones(gameState ? gameState.state : null, data);
                     gameState = data;
                     updateStatus();
                     updateVisitCountsDisplay();
-                    drawBoard();
+                    render();
 
-                    // If it's bot's turn and game not over, make bot move
                     if (!data.is_human_turn && !data.game_over && !processingMove) {
-                        setTimeout(makeBotMove, 500);
+                        setTimeout(makeBotMove, 400);
                     }
                 })
-                .catch(error => {
-                    console.error('Error loading game state:', error);
-                });
+                .catch(() => setStatus(...CONNECTION_LOST));
+        }
+
+        // Animate stones that weren't on the board last time we looked
+        function noteNewStones(before, data) {
+            if (!before) {
+                // First load: mark the bot's last move if it was the most recent one
+                if (data.is_human_turn && data.last_mcts_chosen_action_index !== null) {
+                    lastMoveIdx = data.last_mcts_chosen_action_index;
+                }
+                return;
+            }
+            const now = performance.now();
+            data.state.forEach((v, i) => {
+                if (v !== 0 && before[i] === 0) {
+                    lastMoveIdx = i;
+                    if (!Goban.prefersReducedMotion) animating[i] = now;
+                }
+            });
+            if (data.game_over && !(gameState && gameState.game_over && gameState !== data)) fiveLineStart = now + 150;
+            requestRender();
+        }
+
+        function setStatus(text, detail = '', stone = 'none') {
+            document.getElementById('status').textContent = text;
+            document.getElementById('status-detail').textContent = detail;
+            document.getElementById('turn-stone').className = 'turn-stone ' + stone;
         }
 
         function updateStatus() {
-            if (!gameState) return; // Guard against null gameState
+            if (!gameState) return;
+            const human = gameState.human_player;
+            const actions = document.getElementById('result-actions');
+            canvas.classList.toggle('waiting', !gameState.is_human_turn && !gameState.game_over);
 
-            const statusDiv = document.getElementById('status');
+            const wrap = document.querySelector('.board-wrap');
             if (gameState.game_over) {
-                statusDiv.className = '';
-                statusDiv.textContent = 'Game Over';
+                const r = gameState.result;
+                const outcome = r === 0 ? 'draw' : (r === human ? 'win' : 'loss');
+                if (outcome === 'draw') {
+                    setStatus('Draw.', 'The board filled up with no five in a row.');
+                } else if (outcome === 'win') {
+                    setStatus('You won!', 'Your five in a row is marked in gold.', COLOR_NAME[r]);
+                } else {
+                    setStatus('You lost.', "Bud's five in a row is marked in red.", COLOR_NAME[r]);
+                }
+                wrap.classList.toggle('won', outcome === 'win');
+                wrap.classList.toggle('lost', outcome === 'loss');
+                const again = `Play again as ${COLOR_NAME[human]}`;
+                const swap = `Switch to ${COLOR_NAME[-human]}`;
+                document.getElementById('play-again').textContent = again;
+                document.getElementById('switch-sides').textContent = swap;
+                actions.hidden = false;
+                showResult(outcome, again, swap);
                 return;
             }
 
+            wrap.classList.remove('won', 'lost');
+            actions.hidden = true;
             if (gameState.is_human_turn) {
-                const symbol = gameState.human_player === 1 ? 'X' : 'O';
-                statusDiv.className = '';
-                statusDiv.textContent = `Your turn (${symbol})`;
+                const budMove = gameState.last_mcts_chosen_action_index;
+                const played = budMove !== null && budMove !== undefined && gameState.state[budMove] !== 0
+                    ? `Bud played ${Goban.squareName(budMove)}. ` : '';
+                setStatus('Your move.', `${played}You're playing ${COLOR_NAME[human]}. Get five in a row in any direction.`, COLOR_NAME[human]);
             } else {
-                const symbol = gameState.current_player === 1 ? 'X' : 'O';
-                statusDiv.className = 'bot-thinking';
-                statusDiv.textContent = `Bot thinking... (${symbol})`;
+                const sims = gameState.num_simulations;
+                setStatus('Bud is thinking…', `Running ${sims} tree-search simulations.`, COLOR_NAME[gameState.current_player]);
             }
         }
+
+        const RESULT_COPY = {
+            win: ['You won!', 'Five in a row against an AI that trained itself on thousands of games.'],
+            loss: ['You lost', 'Bud got five in a row first. Its line is marked in red.'],
+            draw: ['Draw', 'The board filled up with no five in a row.'],
+        };
+        let resultDismissed = false;
+        let resultTimer = null;
+
+        function showResult(outcome, again, swap) {
+            if (resultDismissed) return;
+            const [title, text] = RESULT_COPY[outcome];
+            document.getElementById('result-card').className = 'result-card ' + outcome;
+            document.getElementById('result-title').textContent = title;
+            document.getElementById('result-text').textContent = text;
+            document.getElementById('result-again').textContent = again;
+            document.getElementById('result-switch').textContent = swap;
+            const overlay = document.getElementById('result');
+            if (overlay.hidden && resultTimer === null) {
+                // Wait for the winning line to draw. Until then the card isn't in the page at
+                // all, so a click meant for the board can't land on its buttons.
+                resultTimer = setTimeout(() => {
+                    resultTimer = null;
+                    if (resultDismissed) return;
+                    overlay.hidden = false;
+                    document.getElementById('result-again').focus({ preventScroll: true });
+                }, Goban.prefersReducedMotion ? 0 : 700);
+            }
+        }
+
+        function hideResult() {
+            resultDismissed = true;
+            clearTimeout(resultTimer);
+            resultTimer = null;
+            document.getElementById('result').hidden = true;
+            canvas.focus({ preventScroll: true });
+        }
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !document.getElementById('result').hidden) hideResult();
+        });
 
         function updateVisitCountsDisplay() {
             const container = document.getElementById('visit-counts-container');
             const listDiv = document.getElementById('visit-counts-list');
-            const showHeatmap = document.getElementById('showHeatmap').checked;
+            const visits = gameState && gameState.last_mcts_visit_counts;
 
-            if (!gameState || !showHeatmap || !gameState.last_mcts_visit_counts) {
-                container.style.display = 'none';
+            if (!visits || !document.getElementById('showHeatmap').checked) {
+                container.hidden = true;
                 return;
             }
+            container.hidden = false;
 
-            container.style.display = 'block';
+            const total = visits.reduce((a, b) => a + b, 0);
+            const max = Math.max(...visits);
+            const chosen = gameState.last_mcts_chosen_action_index;
+            document.getElementById('visit-note').textContent =
+                `From the AI's last move: ${total} simulations. It plays the most-visited point.`;
 
-            // Collect all positions with visit counts
-            const visitData = [];
-            for (let i = 0; i < gameState.last_mcts_visit_counts.length; i++) {
-                const visits = gameState.last_mcts_visit_counts[i];
-                if (visits > 0) {
-                    const row = Math.floor(i / 9);
-                    const col = i % 9;
-                    visitData.push({
-                        position: `(${row},${col})`,
-                        index: i,
-                        visits: visits
-                    });
-                }
-            }
-
-            // Sort by visit count (descending)
-            visitData.sort((a, b) => b.visits - a.visits);
-
-            // Build HTML
-            let html = '';
-            for (let i = 0; i < visitData.length; i++) {
-                const data = visitData[i];
-                const isChosen = data.index === gameState.last_mcts_chosen_action_index;
-                const marker = isChosen ? ' ← chosen' : '';
-                html += `<div class="visit-count-item">`;
-                html += `<span class="visit-count-position">${data.position}</span>`;
-                html += `<span class="visit-count-value">${data.visits} visits${marker}</span>`;
-                html += `</div>`;
-            }
-
-            listDiv.innerHTML = html || '<div style="color: #999;">No MCTS data available</div>';
+            const rows = [...visits.keys()].filter(i => visits[i] > 0).sort((a, b) => visits[b] - visits[a]);
+            listDiv.innerHTML = rows.map(i => `
+                <li class="${i === chosen ? 'chosen' : ''}">
+                    <span class="sq">${Goban.squareName(i)}${i === chosen ? '<span class="played">played</span>' : ''}</span>
+                    <span class="bar"><i style="width:${(visits[i] / max * 100).toFixed(1)}%"></i></span>
+                    <span class="n">${visits[i]}</span>
+                </li>`).join('');
         }
 
-        function drawBoard() {
-            if (!gameState) return; // Guard against null gameState
+        function render(now = performance.now()) {
+            if (!gameState) return;
+            const state = gameState.state;
+            const showHeat = document.getElementById('showHeatmap').checked
+                && gameState.last_mcts_visit_counts && !gameState.game_over;
+            Goban.drawBoard(ctx, showHeat ? () => drawHeatmap(state) : null);
 
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // Draw heatmap first (if enabled)
-            if (document.getElementById('showHeatmap').checked && gameState.last_mcts_visit_counts) {
-                drawHeatmap();
-            }
-
-            // Draw hover highlight
-            if (hoverRow >= 0 && hoverCol >= 0 && gameState.is_human_turn && !gameState.game_over) {
-                const actionIndex = hoverRow * 9 + hoverCol;
-                if (gameState.valid_moves[actionIndex] === 1) {
-                    ctx.fillStyle = COLOR_HIGHLIGHT;
-                    ctx.fillRect(
-                        hoverCol * CELL_SIZE + 2,
-                        hoverRow * CELL_SIZE + 2,
-                        CELL_SIZE - 4,
-                        CELL_SIZE - 4
-                    );
+            // Stones, with new ones settling into place
+            let stillAnimating = false;
+            const anim = {};
+            for (const [idx, start] of Object.entries(animating)) {
+                const t = Math.min(1, (now - start) / 200);
+                if (t >= 1) {
+                    delete animating[idx];
+                    continue;
                 }
+                const ease = 1 - Math.pow(1 - t, 3);
+                anim[idx] = { scale: 1.18 - 0.18 * ease, alpha: 0.35 + 0.65 * ease };
+                stillAnimating = true;
+            }
+            Goban.drawStones(ctx, state, anim);
+
+            if (lastMoveIdx >= 0 && state[lastMoveIdx] !== 0 && !(lastMoveIdx in anim)) {
+                Goban.drawLastMove(ctx, lastMoveIdx, state[lastMoveIdx]);
             }
 
-            // Draw grid
-            ctx.strokeStyle = COLOR_GRID;
-            ctx.lineWidth = 2;
-            for (let i = 0; i <= BOARD_SIZE; i++) {
-                // Vertical lines
-                ctx.beginPath();
-                ctx.moveTo(i * CELL_SIZE, 0);
-                ctx.lineTo(i * CELL_SIZE, BOARD_SIZE * CELL_SIZE);
-                ctx.stroke();
-
-                // Horizontal lines
-                ctx.beginPath();
-                ctx.moveTo(0, i * CELL_SIZE);
-                ctx.lineTo(BOARD_SIZE * CELL_SIZE, i * CELL_SIZE);
-                ctx.stroke();
-            }
-
-            // Draw pieces
-            for (let row = 0; row < 9; row++) {
-                for (let col = 0; col < 9; col++) {
-                    const idx = row * 9 + col;
-                    if (gameState.state[idx] === 1) {
-                        drawX(row, col);
-                    } else if (gameState.state[idx] === -1) {
-                        drawO(row, col);
+            // Preview of the human's stone under the pointer or keyboard cursor
+            if (canHumanMove()) {
+                const idx = usingKeyboard ? cursorIdx : hoverIdx;
+                if (idx >= 0 && state[idx] === 0) {
+                    Goban.drawStone(ctx, idx, gameState.human_player, { alpha: 0.45 });
+                } else if (idx >= 0 && usingKeyboard) {
+                    const { x, y } = Goban.point(idx);
+                    for (const [style, width] of [['#FFFFFF', 7], [Goban.C.ink, 3]]) {
+                        ctx.strokeStyle = style;
+                        ctx.lineWidth = width;
+                        ctx.beginPath();
+                        ctx.arc(x, y, Goban.GAP * 0.45, 0, 2 * Math.PI);
+                        ctx.stroke();
                     }
                 }
             }
-        }
 
-        function drawHeatmap() {
-            if (!gameState.last_mcts_visit_counts) return;
-
-            const visitCounts = gameState.last_mcts_visit_counts.slice();
-            let maxVisits = 0;
-            for (let i = 0; i < visitCounts.length; i++) {
-                if (gameState.valid_moves[i] === 1 && visitCounts[i] > maxVisits) {
-                    maxVisits = visitCounts[i];
+            if (gameState.game_over && gameState.result !== 0) {
+                const five = Goban.findFive(state);
+                if (five) {
+                    let progress = 1;
+                    if (fiveLineStart !== null && !Goban.prefersReducedMotion) {
+                        progress = Math.max(0, Math.min(1, (now - fiveLineStart) / 450));
+                        if (progress < 1) stillAnimating = true;
+                    }
+                    const color = gameState.result === gameState.human_player ? '#F5C451' : '#EF5B5B';
+                    if (progress > 0) Goban.drawFiveLine(ctx, five, progress, color);
                 }
             }
 
-            if (maxVisits <= 0) return;
-
-            for (let i = 0; i < visitCounts.length; i++) {
-                if (gameState.valid_moves[i] === 1 && visitCounts[i] > 0) {
-                    const t = visitCounts[i] / maxVisits;
-                    const row = Math.floor(i / 9);
-                    const col = i % 9;
-
-                    // Interpolate color from white to orange
-                    const r = 255;
-                    const g = Math.floor(255 - (255 - 170) * t);
-                    const b = Math.floor(255 * (1 - t));
-
-                    ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-                    ctx.fillRect(
-                        col * CELL_SIZE + 3,
-                        row * CELL_SIZE + 3,
-                        CELL_SIZE - 6,
-                        CELL_SIZE - 6
-                    );
-                }
-            }
-
-            // Draw red outline around chosen action
-            if (gameState.last_mcts_chosen_action_index !== null) {
-                const idx = gameState.last_mcts_chosen_action_index;
-                const row = Math.floor(idx / 9);
-                const col = idx % 9;
-
-                ctx.strokeStyle = '#ff0000';
-                ctx.lineWidth = 3;
-                ctx.strokeRect(
-                    col * CELL_SIZE + 5,
-                    row * CELL_SIZE + 5,
-                    CELL_SIZE - 10,
-                    CELL_SIZE - 10
-                );
-            }
+            if (stillAnimating) requestRender();
         }
 
-        function drawX(row, col) {
-            const x1 = col * CELL_SIZE + 15;
-            const y1 = row * CELL_SIZE + 15;
-            const x2 = col * CELL_SIZE + CELL_SIZE - 15;
-            const y2 = row * CELL_SIZE + CELL_SIZE - 15;
-
-            ctx.strokeStyle = COLOR_X;
-            ctx.lineWidth = 4;
-
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(x2, y1);
-            ctx.lineTo(x1, y2);
-            ctx.stroke();
+        // Where the last search spent its simulations, as tiles under the grid lines.
+        // Intensity is relative to the most-visited point, scaled down when the search
+        // was undecided (top move under 20% of simulations) so the opening stays quiet.
+        function drawHeatmap(state) {
+            const visits = gameState.last_mcts_visit_counts;
+            const total = visits.reduce((a, b) => a + b, 0);
+            let max = 0;
+            visits.forEach((v, i) => { if (state[i] === 0 && v > max) max = v; });
+            if (!total || !max) return;
+            const confidence = Math.min(1, max / total / 0.2);
+            const half = Goban.GAP / 2;
+            visits.forEach((v, i) => {
+                if (state[i] !== 0 || v <= 0) return;
+                const heat = (v / max) * confidence;
+                if (heat < 0.03) return;
+                const { x, y } = Goban.point(i);
+                // Pale yellow -> orange -> red as heat rises
+                const r = Math.round(255 - 31 * heat);
+                const g = Math.round(233 - 175 * heat);
+                const b = Math.round(168 - 128 * heat);
+                ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.15 + 0.75 * heat})`;
+                ctx.fillRect(x - half, y - half, Goban.GAP, Goban.GAP);
+            });
         }
 
-        function drawO(row, col) {
-            const cx = col * CELL_SIZE + CELL_SIZE / 2;
-            const cy = row * CELL_SIZE + CELL_SIZE / 2;
-            const radius = CELL_SIZE / 2 - 15;
-
-            ctx.strokeStyle = COLOR_O;
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
-            ctx.stroke();
-        }
-
-        function handleClick(event) {
-            if (!gameState.is_human_turn || gameState.game_over || processingMove) {
-                return;
-            }
-
-            const rect = canvas.getBoundingClientRect();
-            const x = (event.clientX - rect.left) * (canvas.width / rect.width);
-            const y = (event.clientY - rect.top) * (canvas.height / rect.height);
-
-            const col = Math.floor(x / CELL_SIZE);
-            const row = Math.floor(y / CELL_SIZE);
-
-            if (row < 0 || row >= 9 || col < 0 || col >= 9) {
-                return;
-            }
-
-            const actionIndex = row * 9 + col;
-
-            if (gameState.valid_moves[actionIndex] !== 1) {
-                showInvalidMove(row, col);
-                return;
-            }
-
-            makeHumanMove(actionIndex);
-        }
-
-        function handleMouseMove(event) {
-            const rect = canvas.getBoundingClientRect();
-            const x = (event.clientX - rect.left) * (canvas.width / rect.width);
-            const y = (event.clientY - rect.top) * (canvas.height / rect.height);
-
-            const col = Math.floor(x / CELL_SIZE);
-            const row = Math.floor(y / CELL_SIZE);
-
-            if (hoverRow !== row || hoverCol !== col) {
-                hoverRow = row;
-                hoverCol = col;
-                drawBoard();
-            }
-        }
-
-        function showInvalidMove(row, col) {
-            ctx.strokeStyle = 'red';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(
-                col * CELL_SIZE + 2,
-                row * CELL_SIZE + 2,
-                CELL_SIZE - 4,
-                CELL_SIZE - 4
-            );
-            setTimeout(() => drawBoard(), 500);
+        function tryMove(idx) {
+            if (idx < 0 || !canHumanMove()) return;
+            if (gameState.state[idx] !== 0) return;
+            makeHumanMove(idx);
         }
 
         function makeHumanMove(actionIndex) {
             processingMove = true;
+            // Show the stone right away rather than waiting for the server
+            const before = gameState.state.slice();
+            gameState.state = before.slice();
+            gameState.state[actionIndex] = gameState.human_player;
+            gameState.is_human_turn = false;
+            gameState.current_player = -gameState.human_player;
+            noteNewStones(before, gameState);
+            updateStatus();
+            render();
 
             fetch('/make_move', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action_index: actionIndex })
             })
-            .then(response => response.json())
-            .then(data => {
+            .then(readJSON)
+            .then(({ data }) => {
+                processingMove = false;
                 if (data.success) {
-                    loadGameState();
-
                     if (data.game_over) {
-                        showGameOver(data.result);
+                        loadGameState();
                     } else {
-                        // Bot's turn
-                        setTimeout(() => {
-                            processingMove = false;
-                            makeBotMove();
-                        }, 300);
+                        makeBotMove();
                     }
                 } else {
-                    processingMove = false;
-                    alert('Invalid move: ' + data.error);
+                    // Put the board back as the server has it, then explain
+                    loadGameState().then(() => setStatus("That move didn't go through.", 'Pick another square.'));
                 }
             })
-            .catch(error => {
+            .catch(() => {
                 processingMove = false;
-                console.error('Error making move:', error);
+                setStatus(...CONNECTION_LOST);
             });
         }
 
@@ -593,117 +701,58 @@
 
             fetch('/bot_move', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({})
             })
-            .then(response => response.json())
-            .then(data => {
+            .then(readJSON)
+            .then(({ data }) => {
+                processingMove = false;
                 if (data.success) {
                     loadGameState();
-
-                    if (data.game_over) {
-                        showGameOver(data.result);
-                    }
-                    processingMove = false;
                 } else {
-                    processingMove = false;
-                    alert('Bot error: ' + data.error);
+                    setStatus("Bud couldn't make its move.", 'Start a new game to keep playing.');
                 }
             })
-            .catch(error => {
+            .catch(() => {
                 processingMove = false;
-                console.error('Error making bot move:', error);
+                setStatus(...CONNECTION_LOST);
             });
         }
 
-        function showGameOver(result) {
-            const modal = document.getElementById('gameOverModal');
-            const header = document.getElementById('modalHeader');
+        const NEW_GAME_BUTTONS = ['play-again', 'switch-sides', 'result-again', 'result-switch'];
 
-            if (result === 1) {
-                if (gameState.human_player === 1) {
-                    header.textContent = 'Congratulations!\nYou won!';
-                    header.className = 'modal-header win';
-                } else {
-                    header.textContent = 'Bot (X) wins!';
-                    header.className = 'modal-header lose';
-                }
-            } else if (result === -1) {
-                if (gameState.human_player === -1) {
-                    header.textContent = 'Congratulations!\nYou won!';
-                    header.className = 'modal-header win';
-                } else {
-                    header.textContent = 'Bot (O) wins!';
-                    header.className = 'modal-header lose';
-                }
-            } else {
-                header.textContent = "It's a draw!";
-                header.className = 'modal-header draw';
-            }
-
-            modal.style.display = 'block';
-            document.getElementById('showOptionsBtn').style.display = 'none';
-        }
-
-        function closeGameOverModal() {
-            document.getElementById('gameOverModal').style.display = 'none';
-            document.getElementById('showOptionsBtn').style.display = 'inline-block';
-        }
-
-        function showGameOverOptions() {
-            document.getElementById('gameOverModal').style.display = 'block';
-            document.getElementById('showOptionsBtn').style.display = 'none';
+        function startGame(humanPlayer) {
+            const setDisabled = d => NEW_GAME_BUTTONS.forEach(id => document.getElementById(id).disabled = d);
+            const fail = () => {
+                setDisabled(false);
+                const msg = ["Couldn't start a new game.", 'Check your connection and try again.'];
+                setStatus(...msg);
+                document.getElementById('result-text').textContent = msg.join(' ');
+            };
+            setDisabled(true);
+            fetch('/start_game', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    human_player: humanPlayer,
+                    num_simulations: gameState.num_simulations || 400
+                })
+            })
+            .then(readJSON)
+            .then(({ data }) => data.success ? window.location.reload() : fail())
+            .catch(fail);
         }
 
         function playAgain() {
-            document.getElementById('gameOverModal').style.display = 'none';
-            // Start a new game with the same settings
-            fetch('/start_game', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    human_player: gameState.human_player,
-                    num_simulations: gameState.num_simulations || 1600
-                })
-            })
-            .then(() => {
-                window.location.reload();
-            });
+            startGame(gameState.human_player);
         }
 
         function switchSides() {
-            document.getElementById('gameOverModal').style.display = 'none';
-            // Switch human player and start new game
-            fetch('/start_game', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    human_player: -gameState.human_player,
-                    num_simulations: gameState.num_simulations || 800
-                })
-            })
-            .then(() => {
-                window.location.reload();
-            });
+            startGame(-gameState.human_player);
         }
 
-        function mainMenu() {
-            window.location.href = '/';
-        }
-
-        function newGame() {
-            window.location.reload();
-        }
-
-        function goToSettings() {
-            window.location.href = '/';
-        }
+        // Redraw once the web font has loaded so coordinates use it
+        Goban.onFontReady(() => render());
     </script>
 </body>
 </html>

@@ -3,169 +3,172 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connect Five - Settings</title>
+    <meta name="description" content="Play Gomoku against Bud, an AlphaZero-style AI trained from scratch through self-play. Watch its tree search think in real time.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Can you beat Bud at Gomoku?">
+    <meta property="og:description" content="Bud is an AlphaZero-style AI I trained from scratch through self-play, using a neural network and Monte Carlo tree search. See what it's thinking as you play.">
+    <meta property="og:url" content="{{ request.url_root }}">
+    <meta property="og:image" content="{{ url_for('static', filename='og-image.png', _external=True) }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Can you beat Bud at Gomoku?">
+    <meta name="twitter:description" content="Bud is an AlphaZero-style AI I trained from scratch through self-play. See what it's thinking as you play.">
+    <meta name="twitter:image" content="{{ url_for('static', filename='og-image.png', _external=True) }}">
+    <title>Play Gomoku against Bud</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #F0F0F0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
+        .intro {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 28px;
+            max-width: 1040px;
             min-height: 100vh;
-            margin: 0;
-            padding: 20px;
+            margin: 0 auto;
+            padding: 24px 16px;
+            align-content: center;
         }
-        .container {
-            background: white;
-            padding: 40px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            max-width: 500px;
-            width: 100%;
+        .preview {
+            width: min(100%, 360px);
+            justify-self: center;
+        }
+        @media (min-width: 860px) {
+            .intro {
+                grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+                column-gap: 64px;
+                align-items: center;
+                padding: 48px 24px;
+            }
+            .preview {
+                width: min(100%, calc(100vh - 96px), 560px);
+            }
+            .text {
+                text-align: left;
+            }
+            .text .choices {
+                margin: 0;
+            }
         }
         h1 {
+            font-size: var(--t-xl);
+            line-height: 1.1;
+            margin-bottom: 16px;
+        }
+        .lede {
+            font-size: var(--t-md);
+            color: var(--muted);
+            margin-bottom: 28px;
+        }
+        .choices {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 320px;
+        }
+        .credit {
+            margin-top: 32px;
+            font-size: var(--t-sm);
+            color: var(--faint);
+        }
+        /* Single column: center the text under the centered board */
+        .text {
             text-align: center;
-            color: #333;
-            margin: 0 0 10px 0;
-            font-size: 28px;
         }
-        h2 {
-            text-align: center;
-            color: #666;
-            margin: 0 0 30px 0;
-            font-size: 18px;
-            font-weight: normal;
+        .text .choices {
+            margin: 0 auto;
         }
-        .rules {
-            background: #f7f7f7;
-            border-left: 4px solid #4CAF50;
-            border-radius: 5px;
-            color: #444;
-            font-size: 14px;
-            line-height: 1.4;
-            margin-bottom: 30px;
-            padding: 12px 14px;
+        .choices .btn {
+            display: flex;
+            align-items: center;
+            gap: 12px;
         }
-        .rules strong {
-            color: #333;
+        .stone {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            flex: none;
+            box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.35);
         }
-        .section {
-            margin-bottom: 30px;
-        }
-        .section-title {
-            font-size: 16px;
-            font-weight: bold;
-            margin-bottom: 10px;
-            color: #333;
-        }
-        .option {
-            margin: 8px 0;
-            padding-left: 20px;
-        }
-        .option label {
-            cursor: pointer;
-            font-size: 14px;
-        }
-        .option input[type="radio"] {
-            margin-right: 8px;
-            cursor: pointer;
-        }
-        .button-container {
-            text-align: center;
-            margin-top: 30px;
-        }
-        button {
-            font-size: 16px;
-            font-weight: bold;
-            padding: 12px 40px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: opacity 0.2s;
-        }
-        button:hover {
-            opacity: 0.9;
-        }
-        .start-button {
-            background-color: #4CAF50;
-            color: white;
-            margin-bottom: 10px;
-        }
-        .quit-button {
-            background-color: #f44336;
-            color: white;
-        }
+        .stone.black { background: radial-gradient(circle at 35% 30%, #5a5a5a, #0e0e0e 70%); }
+        .stone.white { background: radial-gradient(circle at 35% 30%, #ffffff, #d8d2c4 70%); box-shadow: inset 0 0 0 1px rgba(36, 24, 11, 0.25), 1px 2px 3px rgba(0, 0, 0, 0.25); }
         .error {
-            background-color: #ffebee;
-            color: #c62828;
-            padding: 10px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-            display: none;
+            color: #B3261E;
+            margin-bottom: 16px;
         }
+        .error[hidden] { display: none; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>Connect Five</h1>
-        <h2>Human vs AlphaZero Bot</h2>
+    <main class="intro">
+        <canvas id="preview" class="board preview" role="img"
+                aria-label="A finished game: black has five stones in a diagonal row."></canvas>
 
-        <div class="error" id="error-message"></div>
+        <div class="text">
+            <h1>Play Gomoku against Bud</h1>
+            <p class="lede">Get five in a row before Bud does.</p>
 
-        <div class="rules">
-            <strong>Rules:</strong> Connect five in any direction: across, down, or diagonal.
-        </div>
+            <p class="error" id="error-message" role="alert" hidden></p>
 
-        <div class="section">
-            <div class="section-title">Who goes first?</div>
-            <div class="option">
-                <label>
-                    <input type="radio" name="first" value="1" checked>
-                    I go first
-                </label>
+            <div class="choices">
+                <button class="btn btn-primary" onclick="startGame(1)">
+                    <span class="stone black" aria-hidden="true"></span>Move first as black
+                </button>
+                <button class="btn btn-secondary" onclick="startGame(-1)">
+                    <span class="stone white" aria-hidden="true"></span>Let Bud move first
+                </button>
             </div>
-            <div class="option">
-                <label>
-                    <input type="radio" name="first" value="-1">
-                    Bot goes first
-                </label>
-            </div>
-        </div>
 
-        <div class="button-container">
-            <button class="start-button" onclick="startGame()">Start Game</button>
+            <p class="credit">AlphaZero-style AI by Nitzan Saar</p>
         </div>
-    </div>
+    </main>
 
+    <script src="{{ url_for('static', filename='board.js') }}"></script>
     <script>
-        function startGame() {
-            const humanPlayer = parseInt(document.querySelector('input[name="first"]:checked').value);
-            const numSimulations = 400;
+        // A finished game for the preview: black's diagonal five from c3 to g7
+        const previewCtx = Goban.setup(document.getElementById('preview'));
+        const previewState = new Array(81).fill(0);
+        [56, 48, 40, 32, 24, 58, 30].forEach(i => previewState[i] = 1);   // black
+        [49, 41, 31, 39, 50, 23].forEach(i => previewState[i] = -1);      // white
+        function drawPreview() {
+            Goban.drawBoard(previewCtx);
+            Goban.drawStones(previewCtx, previewState);
+            Goban.drawFiveLine(previewCtx, Goban.findFive(previewState), 1, '#F5C451');
+        }
+        drawPreview();
+        Goban.onFontReady(drawPreview);
 
+        function showError(text) {
+            const el = document.getElementById('error-message');
+            el.textContent = text;
+            el.hidden = false;
+        }
+
+        function setButtonsDisabled(disabled) {
+            document.querySelectorAll('.choices .btn').forEach(b => b.disabled = disabled);
+        }
+
+        function startGame(humanPlayer) {
+            setButtonsDisabled(true);
             fetch('/start_game', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    human_player: humanPlayer,
-                    num_simulations: numSimulations
-                })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ human_player: humanPlayer, num_simulations: 400 })
             })
-            .then(response => response.json())
+            .then(response => response.json().catch(() => ({ success: false })))
             .then(data => {
                 if (data.success) {
                     window.location.href = '/game';
                 } else {
-                    const errorDiv = document.getElementById('error-message');
-                    errorDiv.textContent = 'Error: ' + (data.error || 'Unknown error');
-                    errorDiv.style.display = 'block';
+                    setButtonsDisabled(false);
+                    showError("Couldn't start a game. Try again in a moment.");
                 }
             })
-            .catch(error => {
-                const errorDiv = document.getElementById('error-message');
-                errorDiv.textContent = 'Error starting game: ' + error;
-                errorDiv.style.display = 'block';
+            .catch(() => {
+                setButtonsDisabled(false);
+                showError("Couldn't reach the server. Check your connection and try again.");
             });
         }
     </script>
