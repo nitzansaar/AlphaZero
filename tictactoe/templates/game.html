@@ -28,46 +28,46 @@
                 "title"
                 "turn"
                 "board"
+                "credit"
                 "controls"
-                "visits";
+                "visits"
+                "signature";
+            justify-items: center;
             gap: 16px;
-            max-width: 1040px;
+            max-width: 720px;
             margin: 0 auto;
             padding: 16px;
+            text-align: center;
         }
         .title { grid-area: title; }
+        .credit { grid-area: credit; }
+        .signature { grid-area: signature; }
         .turn { grid-area: turn; }
         .board-wrap { grid-area: board; }
         .controls { grid-area: controls; }
         .visits { grid-area: visits; }
 
-        @media (min-width: 900px) {
-            .layout {
-                grid-template-columns: minmax(0, 1fr) 300px;
-                grid-template-rows: auto auto auto 1fr;
-                grid-template-areas:
-                    "board title"
-                    "board turn"
-                    "board controls"
-                    "board visits";
-                column-gap: 40px;
-                row-gap: 24px;
-                padding: 24px;
-                align-items: start;
-            }
-            .board-wrap {
-                width: min(100%, calc(100vh - 48px));
+        /* Single centred column; on wide screens keep the board within the window height */
+        .board-wrap, .credit {
+            width: 100%;
+        }
+        @media (min-width: 600px) {
+            .layout { padding: 24px; }
+            .board-wrap, .credit {
+                width: min(100%, calc(100vh - 190px));
+                min-width: 360px;
             }
         }
 
         .title {
             display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 12px;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
         }
         .title h1 {
-            font-size: var(--t-md);
+            font-size: 1.375rem;
+            line-height: 1.2;
             font-weight: 700;
         }
         .title a {
@@ -76,11 +76,15 @@
         }
 
         .turn {
-            display: grid;
-            grid-template-columns: 28px 1fr;
-            column-gap: 12px;
-            row-gap: 14px;
+            display: flex;
+            flex-direction: column;
             align-items: center;
+            gap: 6px;
+        }
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
         }
         .turn-stone {
             width: 28px;
@@ -90,25 +94,94 @@
         }
         .turn-stone.black { background: radial-gradient(circle at 35% 30%, #5a5a5a, #0e0e0e 70%); }
         .turn-stone.white { background: radial-gradient(circle at 35% 30%, #ffffff, #d8d2c4 70%); box-shadow: inset 0 0 0 1px rgba(36, 24, 11, 0.25), 1px 2px 4px rgba(0, 0, 0, 0.25); }
-        .turn-stone.none { background: transparent; box-shadow: none; }
+        .turn-stone.none { display: none; }
         #status {
             font-size: var(--t-lg);
             line-height: 1.25;
         }
         #status-detail {
-            grid-column: 2;
             color: var(--muted);
             font-size: var(--t-sm);
-            margin-top: -8px;
         }
         #status-detail:empty { display: none; }
         .result-actions {
-            grid-column: 1 / -1;
+            margin-top: 8px;
             display: flex;
             flex-wrap: wrap;
+            justify-content: center;
             gap: 10px;
         }
         .result-actions[hidden] { display: none; }
+        .choice {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            pointer-events: none;      /* taps on the board around the card still play */
+        }
+        .choice[hidden], .controls[hidden], .title a[hidden], .turn[hidden] { display: none; }
+        .choice-card {
+            pointer-events: auto;
+            width: min(100%, 360px);
+            padding: 24px 22px 22px;
+            border-radius: 12px;
+            background: #FFFDF8;
+            border: 1px solid var(--line);
+            box-shadow: 0 16px 40px rgba(36, 24, 11, 0.22);
+            text-align: center;
+        }
+        .choice-card h2 {
+            font-size: var(--t-lg);
+            line-height: 1.2;
+        }
+        .choice-card p {
+            color: var(--muted);
+            margin: 6px 0 18px;
+        }
+        .choice-buttons {
+            display: flex;
+            gap: 10px;
+        }
+        .choice .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            flex: 1 1 0;
+            white-space: nowrap;
+        }
+        @media (max-width: 420px) {
+            .choice { padding: 10px; }
+            .choice-card { padding: 18px 14px 14px; }
+            .choice-card p { margin-bottom: 14px; font-size: var(--t-sm); }
+            .choice .btn { padding: 0.7rem 0.6rem; gap: 8px; }
+        }
+        .choice .stone {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            flex: none;
+            box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.3);
+        }
+        .choice .stone.black { background: radial-gradient(circle at 35% 30%, #5a5a5a, #0e0e0e 70%); }
+        .choice .stone.white { background: radial-gradient(circle at 35% 30%, #ffffff, #d8d2c4 70%); box-shadow: inset 0 0 0 1px rgba(36, 24, 11, 0.25), 1px 2px 3px rgba(0, 0, 0, 0.25); }
+        .credit {
+            font-size: var(--t-sm);
+            color: var(--faint);
+            margin-top: -4px;
+        }
+        .signature {
+            margin-top: 24px;
+            font-size: 0.8125rem;
+            color: var(--faint);
+        }
+        .visits {
+            width: 100%;
+            max-width: 420px;
+            text-align: left;
+        }
+        .visits h2, .visits .note { text-align: center; }
 
         .board-wrap { position: relative; }
         .board-wrap canvas { cursor: pointer; touch-action: manipulation; transition: box-shadow 0.4s; }
@@ -267,13 +340,15 @@
 <body>
     <main class="layout">
         <header class="title">
-            <h1>Gomoku</h1>
-            <a href="/">New game</a>
+            <h1>Play Gomoku against Bud</h1>
+            <a id="new-game" href="/?new=1" hidden>New game</a>
         </header>
 
         <section class="turn" aria-live="polite">
-            <span id="turn-stone" class="turn-stone none" aria-hidden="true"></span>
-            <p id="status">Loading the game…</p>
+            <div class="status-row">
+                <span id="turn-stone" class="turn-stone none" aria-hidden="true"></span>
+                <p id="status">Loading the game…</p>
+            </div>
             <p id="status-detail"></p>
             <div id="result-actions" class="result-actions" hidden>
                 <button id="play-again" class="btn btn-primary" onclick="playAgain()">Play again</button>
@@ -285,6 +360,16 @@
             <canvas id="board" class="board" tabindex="0"
                     aria-label="Game board. Click a square, or use the arrow keys and Enter, to place a stone."></canvas>
             <p id="cursor-announcer" class="sr-only" aria-live="polite"></p>
+            <div id="choice" class="choice" hidden>
+                <div class="choice-card" role="group" aria-labelledby="choice-title">
+                    <h2 id="choice-title">Who goes first?</h2>
+                    <p>Get five in a row before Bud does.</p>
+                    <div class="choice-buttons">
+                        <button class="btn btn-primary" onclick="beginGame(1)"><span class="stone black" aria-hidden="true"></span>Go first</button>
+                        <button class="btn btn-secondary" onclick="beginGame(-1)"><span class="stone white" aria-hidden="true"></span>Go second</button>
+                    </div>
+                </div>
+            </div>
             <div id="result" class="result" hidden>
                 <div id="result-card" class="result-card" role="dialog" aria-labelledby="result-title" aria-describedby="result-text">
                     <h2 id="result-title"></h2>
@@ -296,7 +381,9 @@
             </div>
         </div>
 
-        <div class="controls">
+        <p class="credit">Bud is an AlphaZero-style AI trained from scratch.</p>
+
+        <div class="controls" hidden>
             <label class="switch">
                 <input type="checkbox" id="showHeatmap" checked>
                 Show the AI's search heatmap
@@ -308,6 +395,8 @@
             <p class="note" id="visit-note"></p>
             <ol id="visit-counts-list"></ol>
         </section>
+
+        <footer class="signature">Made by Nitzan Saar</footer>
     </main>
 
     <script src="{{ url_for('static', filename='board.js') }}"></script>
@@ -326,6 +415,22 @@
         const animating = {};      // idx -> start time of its drop-in animation
         let fiveLineStart = null;
         let renderQueued = false;
+        let choosing = false;      // no game yet: waiting for "Go first" / "Go second" or a tap
+        let starting = false;      // a new game is being created on the server
+
+        function blankState(humanPlayer = 1) {
+            return {
+                state: new Array(N * N).fill(0),
+                human_player: humanPlayer,
+                current_player: 1,
+                is_human_turn: humanPlayer === 1,
+                game_over: false,
+                result: null,
+                num_simulations: 400,
+                last_mcts_visit_counts: null,
+                last_mcts_chosen_action_index: null,
+            };
+        }
 
         // One animation-frame chain at a time, however many things ask for a redraw
         function requestRender() {
@@ -345,7 +450,10 @@
 
         const CONNECTION_LOST = ['Lost the connection to the server.', 'Refresh the page to pick up where you left off.'];
 
-        loadGameState();
+        // "New game" lands on /?new=1: show the side picker instead of resuming
+        const wantsNewGame = new URLSearchParams(location.search).has('new');
+        if (wantsNewGame) history.replaceState(null, '', '/');
+        if (wantsNewGame) enterChoosing(); else loadGameState(true);
 
         canvas.addEventListener('click', event => {
             usingKeyboard = false;
@@ -404,16 +512,69 @@
         }
 
         function canHumanMove() {
-            return gameState && gameState.is_human_turn && !gameState.game_over && !processingMove;
+            if (!gameState || starting) return false;
+            if (choosing) return true;
+            return gameState.is_human_turn && !gameState.game_over && !processingMove;
         }
 
-        function loadGameState() {
+        // Before any game exists: empty board, "Who goes first?"
+        function enterChoosing() {
+            choosing = true;
+            gameState = blankState();
+            lastMoveIdx = -1;
+            document.getElementById('choice').hidden = false;
+            document.querySelector('.turn').hidden = true;
+            document.getElementById('new-game').hidden = true;
+            document.querySelector('.controls').hidden = true;
+            document.getElementById('visit-counts-container').hidden = true;
+            render();
+        }
+
+        // Start a game on the server. With firstMove, the visitor tapped the board
+        // instead of picking a side: they go first and that tap is their move.
+        function beginGame(humanPlayer, firstMove = null) {
+            if (starting) return;
+            starting = true;
+            const buttons = document.querySelectorAll('#choice .btn');
+            buttons.forEach(b => b.disabled = true);
+            fetch('/start_game', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ human_player: humanPlayer, num_simulations: 400 })
+            })
+            .then(readJSON)
+            .then(({ data }) => {
+                starting = false;
+                buttons.forEach(b => b.disabled = false);
+                if (!data.success) throw new Error('start failed');
+                choosing = false;
+                document.getElementById('choice').hidden = true;
+                document.querySelector('.turn').hidden = false;
+                document.getElementById('new-game').hidden = false;
+                document.querySelector('.controls').hidden = false;
+                if (firstMove !== null) {
+                    gameState = blankState(humanPlayer);
+                    makeHumanMove(firstMove);
+                } else {
+                    loadGameState();
+                }
+            })
+            .catch(() => {
+                starting = false;
+                buttons.forEach(b => b.disabled = false);
+                document.querySelector('.turn').hidden = false;
+                setStatus("Couldn't start a game.", 'Check your connection and try again.');
+            });
+        }
+
+        function loadGameState(firstLoad = false) {
             return fetch('/get_state')
                 .then(readJSON)
                 .then(({ ok, status, data }) => {
-                    if (status === 400) {
-                        // No game in this session (e.g. it expired): back to the start page
-                        window.location.href = '/';
+                    // No game in this session yet, or a returning visitor whose last game
+                    // is finished: offer a fresh one
+                    if (status === 400 || data.no_game || (firstLoad && ok && data.game_over)) {
+                        enterChoosing();
                         return;
                     }
                     if (!ok) {
@@ -422,6 +583,8 @@
                     }
                     noteNewStones(gameState ? gameState.state : null, data);
                     gameState = data;
+                    document.getElementById('new-game').hidden = false;
+                    document.querySelector('.controls').hidden = false;
                     updateStatus();
                     updateVisitCountsDisplay();
                     render();
@@ -558,7 +721,9 @@
             document.getElementById('visit-note').textContent =
                 `From the AI's last move: ${total} simulations. It plays the most-visited point.`;
 
-            const rows = [...visits.keys()].filter(i => visits[i] > 0).sort((a, b) => visits[b] - visits[a]);
+            // Most visits first; on ties the move Bud played comes first
+            const rows = [...visits.keys()].filter(i => visits[i] > 0)
+                .sort((a, b) => visits[b] - visits[a] || (b === chosen) - (a === chosen));
             listDiv.innerHTML = rows.map(i => `
                 <li class="${i === chosen ? 'chosen' : ''}">
                     <span class="sq">${Goban.squareName(i)}${i === chosen ? '<span class="played">played</span>' : ''}</span>
@@ -654,6 +819,10 @@
         function tryMove(idx) {
             if (idx < 0 || !canHumanMove()) return;
             if (gameState.state[idx] !== 0) return;
+            if (choosing) {
+                beginGame(1, idx);
+                return;
+            }
             makeHumanMove(idx);
         }
 

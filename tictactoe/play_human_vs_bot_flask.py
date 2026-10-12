@@ -1,8 +1,9 @@
 import os
+import json
 import numpy as np
 from glob import glob
 import torch
-from flask import Flask, render_template, request, jsonify, session
+from flask import Flask, render_template, request, jsonify, session, redirect
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 import secrets
@@ -95,6 +96,51 @@ def load_model():
     return None
 
 
+# Bud's precomputed opening move and replies to every first move, made with
+# build_opening_book.py using the same model and search (BOOK_SIMULATIONS each).
+# The first exchange is answered instantly instead of after a several-second search.
+BOOK_SIMULATIONS = 400
+_book_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'opening_book.json')
+try:
+    with open(_book_path) as f:
+        OPENING_BOOK = json.load(f)
+except FileNotFoundError:
+    OPENING_BOOK = None
+
+
+def book_move(state, current_player, num_simulations):
+    """Return (action_index, visit_counts) from the opening book, or None."""
+    if OPENING_BOOK is None or num_simulations != BOOK_SIMULATIONS:
+        return None
+    stones = np.flatnonzero(state)
+    if len(stones) == 0 and current_player == 1:
+        entry = OPENING_BOOK['empty']
+    elif len(stones) == 1 and current_player == -1 and state[stones[0]] == 1:
+        entry = OPENING_BOOK['replies'].get(str(int(stones[0])))
+    else:
+        return None
+    if entry is None:
+        return None
+    return entry['action'], np.array(entry['visits'], dtype=float)
+
+
+def search_move(state, current_player, num_simulations):
+    """Run Bud's MCTS from an absolute board state. Returns (action_index, visit_counts)."""
+    _, mcts, _ = initialize_game()
+
+    # Canonicalize state from bot's perspective
+    node = Node(prior_prob=0, player=current_player, action_index=None)
+    node.set_state(state.copy() * current_player)
+
+    root_node = mcts.run_simulation(root_node=node, num_simulations=num_simulations, player=current_player)
+    action, _, _ = mcts.select_move(node=root_node, mode="exploit", temperature=0.1)
+
+    visit_counts = np.zeros(cfg.ACTION_SIZE)
+    for k, v in root_node.children.items():
+        visit_counts[k] = v.total_visits_N
+    return int(np.argmax(action)), visit_counts
+
+
 def initialize_game():
     """Initialize or return cached game components."""
     if _model_cache['game'] is not None:
@@ -131,9 +177,10 @@ def handle_unexpected_error(e):
 
 
 @app.route('/')
-def settings():
-    """Show settings page."""
-    return render_template('settings.html')
+def index():
+    """The game page. No game is created here: the page starts one when the
+    visitor picks a side or taps the board, so crawlers never start games."""
+    return render_template('game.html')
 
 
 @app.route('/start_game', methods=['POST'])
@@ -166,17 +213,15 @@ def start_game():
 
 @app.route('/game')
 def game():
-    """Show game page."""
-    if 'state' not in session:
-        return render_template('settings.html')
-    return render_template('game.html')
+    """Old address of the game page."""
+    return redirect('/', code=301)
 
 
 @app.route('/get_state', methods=['GET'])
 def get_state():
     """Get current game state."""
     if 'state' not in session:
-        return jsonify({'error': 'No game in progress'}), 400
+        return jsonify({'no_game': True})
 
     state = np.array(session['state'])
     game, _, _ = initialize_game()
@@ -264,34 +309,12 @@ def bot_move():
     num_simulations = int(session.get('num_simulations', DEFAULT_SIMULATIONS))
     num_simulations = max(1, min(num_simulations, MAX_SIMULATIONS))
 
-    game, mcts, policy_value_network = initialize_game()
+    game, _, _ = initialize_game()
 
-    # Canonicalize state from bot's perspective
-    canonical_state = state.copy() * current_player
-
-    # Create node for current state
-    node = Node(prior_prob=0, player=current_player, action_index=None)
-    node.set_state(canonical_state)
-
-    # Run MCTS
-    root_node = mcts.run_simulation(
-        root_node=node,
-        num_simulations=num_simulations,
-        player=current_player
-    )
-
-    # Select best move
-    action, _, action_probs = mcts.select_move(
-        node=root_node,
-        mode="exploit",
-        temperature=0.1
-    )
-    action_index = int(np.argmax(action))
-
-    # Get visit counts for visualization
-    visit_counts = np.zeros(cfg.ACTION_SIZE)
-    for k, v in root_node.children.items():
-        visit_counts[k] = v.total_visits_N
+    move = book_move(state, current_player, num_simulations)
+    if move is None:
+        move = search_move(state, current_player, num_simulations)
+    action_index, visit_counts = move
 
     # Store MCTS data for heatmap
     session['last_mcts_visit_counts'] = visit_counts.tolist()
