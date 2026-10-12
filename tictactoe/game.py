@@ -93,6 +93,26 @@ class TicTacToe:
         if len(np.where(state==0)[0])==0:
             return 0
         return None
+    def five_through(self, state, idx):
+        """True if the stone at idx is part of five (or more) in a row. Equivalent to
+        win_or_draw finding a winner, when idx is the only stone placed since the
+        last check."""
+        v = state[idx]
+        if v == 0:
+            return False
+        r0, c0 = divmod(idx, 9)
+        for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            count = 1
+            for sign in (1, -1):
+                r, c = r0 + sign * dr, c0 + sign * dc
+                while 0 <= r < 9 and 0 <= c < 9 and state[r * 9 + c] == v:
+                    count += 1
+                    r += sign * dr
+                    c += sign * dc
+            if count >= 5:
+                return True
+        return False
+
     def get_reward_for_next_player(self,state,player):
         winner = self.win_or_draw(state)
         if winner:

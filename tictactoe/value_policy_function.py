@@ -72,7 +72,7 @@ class ValuePolicyNetwork:
         # Convert to tensor and add batch dimension: (3, 9, 9) -> (1, 3, 9, 9)
         state_tensor = torch.from_numpy(canonical_state).unsqueeze(0).to(device)
         
-        with torch.no_grad():
+        with torch.inference_mode():
             value, policy = self.model(state_tensor)
         
         value = value.cpu().numpy().flatten()[0]

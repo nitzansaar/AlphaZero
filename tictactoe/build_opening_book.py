@@ -2,16 +2,17 @@
 
 The web app answers these positions from opening_book.json instead of running
 a several-second search, so a new game's first exchange is instant. Re-run this
-whenever the deployed model or the search changes:
+whenever the deployed model, the search, or the simulation count changes, with
+SIMULATIONS set to the value the server will use:
 
-    python build_opening_book.py
+    SIMULATIONS=1600 python build_opening_book.py
 """
 import json
 import os
 
 import numpy as np
 
-from play_human_vs_bot_flask import BOOK_SIMULATIONS, load_model, search_move
+from play_human_vs_bot_flask import DEFAULT_SIMULATIONS as BOOK_SIMULATIONS, load_model, search_move
 from config import Config as cfg
 
 

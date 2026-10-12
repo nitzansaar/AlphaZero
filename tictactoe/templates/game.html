@@ -405,6 +405,7 @@
         const ctx = Goban.setup(canvas);
         const N = Goban.N;
         const COLOR_NAME = { 1: 'black', '-1': 'white' };
+        const SIMULATIONS = {{ simulations }};  // MCTS simulations per Bud move (set on the server)
 
         let gameState = null;
         let processingMove = false;
@@ -426,7 +427,7 @@
                 is_human_turn: humanPlayer === 1,
                 game_over: false,
                 result: null,
-                num_simulations: 400,
+                num_simulations: SIMULATIONS,
                 last_mcts_visit_counts: null,
                 last_mcts_chosen_action_index: null,
             };
@@ -540,7 +541,7 @@
             fetch('/start_game', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ human_player: humanPlayer, num_simulations: 400 })
+                body: JSON.stringify({ human_player: humanPlayer, num_simulations: SIMULATIONS })
             })
             .then(readJSON)
             .then(({ data }) => {
@@ -904,7 +905,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     human_player: humanPlayer,
-                    num_simulations: gameState.num_simulations || 400
+                    num_simulations: SIMULATIONS
                 })
             })
             .then(readJSON)

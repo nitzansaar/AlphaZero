@@ -1,5 +1,6 @@
 import os
 import json
+from collections import OrderedDict
 import numpy as np
 from glob import glob
 import torch
@@ -27,8 +28,10 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
 # Upper bound on MCTS simulations per bot move. Each simulation is a sequential
 # CPU forward pass, so an unbounded value can blow past the gunicorn timeout and
 # starve memory on a small Cloud Run instance.
-MAX_SIMULATIONS = int(os.environ.get("MAX_SIMULATIONS", "800"))
-DEFAULT_SIMULATIONS = 400
+# MCTS simulations per Bud move. Set SIMULATIONS on the server to tune strength
+# against response time; rebuild the opening book at the same value.
+DEFAULT_SIMULATIONS = int(os.environ.get("SIMULATIONS", "1600"))
+MAX_SIMULATIONS = int(os.environ.get("MAX_SIMULATIONS", str(DEFAULT_SIMULATIONS)))
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -97,15 +100,16 @@ def load_model():
 
 
 # Bud's precomputed opening move and replies to every first move, made with
-# build_opening_book.py using the same model and search (BOOK_SIMULATIONS each).
+# build_opening_book.py using the same model and search. It's only used for games
+# running at the simulation count it was built with.
 # The first exchange is answered instantly instead of after a several-second search.
-BOOK_SIMULATIONS = 400
 _book_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'opening_book.json')
 try:
     with open(_book_path) as f:
         OPENING_BOOK = json.load(f)
 except FileNotFoundError:
     OPENING_BOOK = None
+BOOK_SIMULATIONS = OPENING_BOOK['simulations'] if OPENING_BOOK else None
 
 
 def book_move(state, current_player, num_simulations):
@@ -141,6 +145,30 @@ def search_move(state, current_player, num_simulations):
     return int(np.argmax(action)), visit_counts
 
 
+class CachedEvaluator:
+    """Remembers network outputs by position. The search reaches the same position
+    many times (move-order transpositions, and the previous move's search tree), and
+    the network is deterministic, so cached answers are identical to recomputed ones."""
+
+    def __init__(self, evaluate, max_entries=200_000):
+        self.evaluate = evaluate
+        self.max_entries = max_entries
+        self.cache = OrderedDict()
+
+    def __call__(self, state, player):
+        key = (state * player).astype(np.int8).tobytes()
+        hit = self.cache.get(key)
+        if hit is not None:
+            self.cache.move_to_end(key)
+            return hit
+        value, policy = self.evaluate(state, player)
+        policy.setflags(write=False)  # shared between callers: must never be modified
+        self.cache[key] = (value, policy)
+        if len(self.cache) > self.max_entries:
+            self.cache.popitem(last=False)
+        return value, policy
+
+
 def initialize_game():
     """Initialize or return cached game components."""
     if _model_cache['game'] is not None:
@@ -153,7 +181,8 @@ def initialize_game():
     # Initialize game components
     game = TicTacToe()
     vpn = ValuePolicyNetwork(model_path, use_compile=False)
-    policy_value_network = vpn.get_vp
+    cache_size = int(os.environ.get("EVAL_CACHE_SIZE", "100000"))
+    policy_value_network = CachedEvaluator(vpn.get_vp, cache_size) if cache_size > 0 else vpn.get_vp
     mcts = MonteCarloTreeSearch(game, policy_value_network)
 
     # Cache
@@ -180,7 +209,7 @@ def handle_unexpected_error(e):
 def index():
     """The game page. No game is created here: the page starts one when the
     visitor picks a side or taps the board, so crawlers never start games."""
-    return render_template('game.html')
+    return render_template('game.html', simulations=DEFAULT_SIMULATIONS)
 
 
 @app.route('/start_game', methods=['POST'])

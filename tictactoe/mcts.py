@@ -1,11 +1,13 @@
 import numpy as np
 import math
-from copy import copy
 from config import Config as cfg
 
 class Node:
+    __slots__ = ('_state', 'player', 'total_visits_N', 'total_action_value_of_next_state_W',
+                 'mean_action_value_of_next_state_Q', 'prior_probs_P', 'children', 'parent', 'action_index')
+
     def __init__(self, prior_prob, player, parent=None, action_index=None): # create a new node for the action
-        self.state = None
+        self._state = None
         self.player = player
         self.total_visits_N = 0 # total visits to the node
         self.total_action_value_of_next_state_W = 0 # total action value of the next state
@@ -13,31 +15,40 @@ class Node:
         self.prior_probs_P = prior_prob # prior probability of the action
         self.children = {} # children of the node
         self.parent = parent # parent of the node
-        if action_index is not None:
-            state = copy(parent.state) * -1
-            state[action_index] = -1
-            self.state = copy(state)
+        self.action_index = action_index
+
+    @property
+    def state(self):
+        # Built on first use: most children are never visited, so copying the
+        # board for each of them up front is wasted work.
+        if self._state is None and self.action_index is not None:
+            state = self.parent.state * -1
+            state[self.action_index] = -1
+            self._state = state
+        return self._state
+
+    @state.setter
+    def state(self, state):
+        self._state = state
 
     def set_state(self,state):
-        self.state = state
+        self._state = state
 
     def expand(self,action_probs,player,parent):
-        for i, action_prob in enumerate(action_probs):
-            if action_prob != 0:
-                self.children[i] = Node(action_prob, player, parent, i) # create a new node for the action
+        for i in np.flatnonzero(action_probs):
+            i = int(i)
+            self.children[i] = Node(float(action_probs[i]), player, parent, i) # create a new node for the action
 
     def is_leaf_node(self):
         return len(self.children) == 0 # check if the node is a leaf node
 
     def select_best_child(self):
         best_uscore = float('-inf')
+        Cs = cfg.MCTS_UCB_C  # Use configurable exploration constant (sqrt(2) like AlphaGo Zero)
+        sqrt_Ns = math.sqrt(self.total_visits_N)
         for i, child in self.children.items():
-            psa = child.prior_probs_P
-            Ns = self.total_visits_N
-            Nsa = child.total_visits_N
-            Cs = cfg.MCTS_UCB_C  # Use configurable exploration constant (sqrt(2) like AlphaGo Zero)
-            Q = child.mean_action_value_of_next_state_Q 
-            Uscore = Q + Cs * psa * math.sqrt(Ns) / (1 + Nsa)
+            # same expression and evaluation order as before, so scores (and ties) are identical
+            Uscore = child.mean_action_value_of_next_state_Q + Cs * child.prior_probs_P * sqrt_Ns / (1 + child.total_visits_N)
             if best_uscore < Uscore: # update the best child if the new child has a higher Uscore
                 best_uscore = Uscore
                 best_child_index = i
@@ -83,16 +94,20 @@ class MonteCarloTreeSearch:
                 action_index, node = node.select_best_child() #UCB score to select the best child
                 backup_steps.append(node) # add the node to the backup steps
             leaf_node = node 
-            parent_node = backup_steps[-2] 
-            action = np.zeros(cfg.ACTION_SIZE)
-            action[action_index] = 1
-            leaf_node_state = self.game.get_next_state_from_next_player_prespective(parent_node.state, action, player) # get the next state from the next player's perspective
-            leaf_node.set_state(leaf_node_state)
+            leaf_node_state = leaf_node.state # next state from the next player's perspective
 
-            value,action_probs = self.policy_value_network(leaf_node_state, leaf_node.player) # pass player for canonical representation
-            winner = self.game.get_reward_for_next_player(leaf_node_state,leaf_node.player)
-            
+            # Only lines through the stone just played can have made five in a row
+            if self.game.five_through(leaf_node_state, action_index):
+                winner = -1 * leaf_node.player # the player who just moved won
+            elif not (leaf_node_state == 0).any():
+                winner = 0 # draw: board full
+            else:
+                winner = None
+
+            value = None
             if winner == None:
+                # the network is only needed for positions that aren't already decided
+                value,action_probs = self.policy_value_network(leaf_node_state, leaf_node.player) # pass player for canonical representation
                 valid_moves = self.game.get_valid_moves(leaf_node_state)
                 action_probs = action_probs * valid_moves
                 next_player = leaf_node.player * -1 # switch player
