@@ -1,6 +1,7 @@
 #!/bin/bash
 #
-# Chess AlphaZero training loop: self-play -> train -> repeat.
+# Chess AlphaZero training loop: self-play -> train candidate -> gate -> repeat.
+# Starts from a supervised-pretrained model (pretrain_supervised.py).
 # Usage: ./train.sh [num_iterations]   (default 10)
 
 export NVIDIA_TF32_OVERRIDE=1
@@ -25,13 +26,11 @@ if ! make all; then
     exit 1
 fi
 
-# Cold start: the C++ self-play loads a checkpoint, so ensure an initial random
-# model exists (mirrors selfplay.py bootstrapping with a random network).
+# Self-play fine-tunes a pretrained network; a random start wastes most of the
+# compute relearning the basics (see pretrain_supervised.py).
 if ! ls output_chess/models/*_best_model.pt >/dev/null 2>&1; then
-    echo "No checkpoint found — creating an initial random model..."
-    $PY -c "import os, torch; from model import NeuralNetwork; \
-os.makedirs('output_chess/models', exist_ok=True); \
-torch.save(NeuralNetwork().state_dict(), 'output_chess/models/0_best_model.pt')" || exit 1
+    echo "Error: no output_chess/models/*_best_model.pt; run pretrain_supervised.py first"
+    exit 1
 fi
 
 NUM_ITERATIONS=${1:-10}
@@ -51,7 +50,7 @@ echo "============================================"
 mkdir -p output_chess/logs
 TIMING_LOG="output_chess/logs/timing_tracking.csv"
 if [ ! -f "$TIMING_LOG" ]; then
-    echo "iteration,start_time,end_time,duration_seconds,selfplay_seconds,training_seconds" > "$TIMING_LOG"
+    echo "iteration,start_time,end_time,duration_seconds,selfplay_seconds,training_seconds,gating_seconds" > "$TIMING_LOG"
 fi
 
 START_TIME=$(date +%s)
@@ -66,7 +65,7 @@ for iteration in $(seq 1 "$NUM_ITERATIONS"); do
     echo "Started at: $ITER_START_ISO"
     echo "============================================"
 
-    echo "Phase 1/2: Generating self-play games (C++ backend)..."
+    echo "Phase 1/3: Generating self-play games (C++ backend)..."
     SELFPLAY_START=$(date +%s)
     # Pure-Python fallback (slow): replace the line below with: $PY selfplay.py
     $PY selfplay_cpp_runner.py
@@ -78,7 +77,7 @@ for iteration in $(seq 1 "$NUM_ITERATIONS"); do
     SELFPLAY_DURATION=$((SELFPLAY_END - SELFPLAY_START))
 
     echo ""
-    echo "Phase 2/2: Training neural network..."
+    echo "Phase 2/3: Training candidate network..."
     TRAINING_START=$(date +%s)
     $PY train.py
     if [ $? -ne 0 ]; then
@@ -88,21 +87,25 @@ for iteration in $(seq 1 "$NUM_ITERATIONS"); do
     TRAINING_END=$(date +%s)
     TRAINING_DURATION=$((TRAINING_END - TRAINING_START))
 
+    echo ""
+    echo "Phase 3/3: Gating candidate against the best model..."
+    GATING_START=$(date +%s)
+    $PY gate.py
+    if [ $? -ne 0 ]; then
+        echo "Error: Gating failed at iteration $iteration"
+        exit 1
+    fi
+    GATING_DURATION=$(( $(date +%s) - GATING_START ))
+
     ITER_END=$(date +%s)
     ITER_DURATION=$((ITER_END - ITER_START))
     ITER_END_ISO=$(date '+%Y-%m-%d %H:%M:%S')
 
-    actual_iter_num=$iteration
-    iter_file="output_chess/logs/current_iteration.txt"
-    if [ -f "$iter_file" ]; then
-        actual_iter_num=$(cat "$iter_file")
-    fi
-
-    echo "$actual_iter_num,$ITER_START_ISO,$ITER_END_ISO,$ITER_DURATION,$SELFPLAY_DURATION,$TRAINING_DURATION" >> "$TIMING_LOG"
+    echo "$iteration,$ITER_START_ISO,$ITER_END_ISO,$ITER_DURATION,$SELFPLAY_DURATION,$TRAINING_DURATION,$GATING_DURATION" >> "$TIMING_LOG"
 
     echo ""
     echo "Iteration $iteration complete in $((ITER_DURATION / 60))m $((ITER_DURATION % 60))s"
-    echo "  Self-play: $((SELFPLAY_DURATION / 60))m $((SELFPLAY_DURATION % 60))s | Training: $((TRAINING_DURATION / 60))m $((TRAINING_DURATION % 60))s"
+    echo "  Self-play: $((SELFPLAY_DURATION / 60))m $((SELFPLAY_DURATION % 60))s | Training: $((TRAINING_DURATION / 60))m $((TRAINING_DURATION % 60))s | Gating: $((GATING_DURATION / 60))m $((GATING_DURATION % 60))s"
 done
 
 END_TIME=$(date +%s)

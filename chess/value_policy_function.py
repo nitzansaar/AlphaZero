@@ -34,7 +34,7 @@ class ValuePolicyNetwork:
             try:
                 loaded_state = torch.load(path, map_location=device)
                 loaded_state = _strip_orig_mod(loaded_state)
-                self.original_model.load_state_dict(loaded_state)
+                self.original_model = NeuralNetwork.from_state_dict(loaded_state).to(device)
                 print(f"Loaded model from {path}")
             except RuntimeError as e:
                 print(f"Warning: Could not load model from {path} (architecture mismatch)")

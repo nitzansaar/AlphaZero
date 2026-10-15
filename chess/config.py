@@ -24,22 +24,46 @@ class Config:
     NUM_CHANNELS = 128
 
     # ------------------------------------------------------------------
-    # Training hyperparameters
+    # Training hyperparameters (per self-play iteration)
     # ------------------------------------------------------------------
-    BATCH_SIZE = 512
-    EPOCHS = 50
-    LEARNING_RATE = 0.001
+    # The loop fine-tunes a supervised-pretrained network (pretrain_supervised.py),
+    # so it takes a fixed, modest number of steps at a low constant LR instead
+    # of many epochs over the replay buffer, which overfits the newest games.
+    BATCH_SIZE = 1024
+    TRAIN_STEPS = 400
+    LEARNING_RATE = 0.002
     WEIGHT_DECAY = 1e-4
     MOMENTUM = 0.9
     VALUE_LOSS_WEIGHT = 1.0
     POLICY_LOSS_WEIGHT = 1.0
 
+    # Mix human-game positions into each batch so early fine-tuning can't erase
+    # what pretraining learned. Share decays linearly from START to 0 over
+    # MIX_GENERATIONS accepted models (generation = best model number).
+    SUPERVISED_DATA = "output_chess/supervised"
+    SUPERVISED_MIX_START = 0.5
+    SUPERVISED_MIX_GENERATIONS = 40
+    SUPERVISED_MAX_POSITIONS = 20_000_000  # cap RAM / load time per iteration
+
+    # ------------------------------------------------------------------
+    # Gating: a candidate replaces the best model only if it scores at least
+    # GATE_WIN_RATE over GATE_GAMES (draws count half). Games come in pairs
+    # from the same sampled opening with colors swapped.
+    # ------------------------------------------------------------------
+    GATE_GAMES = 40
+    GATE_SIMS = 200
+    GATE_WIN_RATE = 0.55
+    GATE_OPENING_PLIES = 8
+    GATE_MAX_PLIES = 300
+    GATE_WORKERS = 20
+
     # ------------------------------------------------------------------
     # Self-play
     # ------------------------------------------------------------------
-    SELFPLAY_GAMES = 200
+    SELFPLAY_GAMES = 500
+    NUM_SELFPLAY_WORKERS = 22  # one single-threaded C++ process each (fastest on a 24-core box)
     NUM_SIMULATIONS = 400
-    MAX_MOVES = 200  # cap full-moves-equivalent plies per self-play game
+    MAX_MOVES = 400  # plies; longer games are force-ended as draws
 
     # Temperature decay (AlphaGo Zero style)
     TEMP_THRESHOLD = 30  # plies of exploratory play before near-deterministic

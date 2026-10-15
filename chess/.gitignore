@@ -1,0 +1,19 @@
+# C++ build artifacts
+chess_selfplay
+test_encoding
+test_mcts
+test_nn
+analyze_fens
+tests/encoding_ref.txt
+
+# Training output and exported models, except the pretrained 15x192 network
+# the web app and bot load by default.
+output_chess/*
+!output_chess/models/
+output_chess/models/*
+!output_chess/models/1_best_model.pt
+__pycache__/
+*.pyc
+
+# Model checkpoint baked into the Docker image (Dockerfile.chess)
+deploy_model.pt

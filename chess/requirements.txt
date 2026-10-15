@@ -3,3 +3,5 @@ torch>=2.1.0
 numpy>=1.24.0
 pandas>=2.0.0
 tqdm>=4.65.0
+zstandard>=0.22  # optional: read .pgn.zst in prepare_pgn_data.py
+flask>=3.0
