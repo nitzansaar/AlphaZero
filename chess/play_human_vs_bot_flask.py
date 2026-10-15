@@ -37,6 +37,12 @@ def get_bot():
         return _bot
 
 
+# With gunicorn --preload this loads the model once in the master, before the
+# port opens; workers (including max-requests recycles) fork with it loaded.
+if os.environ.get("PRELOAD_MODEL") == "1":
+    get_bot()
+
+
 def current_board():
     board = chess.Board()
     for uci in session.get("moves", []):

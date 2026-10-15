@@ -1,0 +1,7 @@
+# Web app / Docker image only (Dockerfile.chess): runs deploy_model.onnx on
+# ONNX Runtime, so no PyTorch. Training and export use requirements.txt.
+Flask==3.1.2
+gunicorn==26.0.0
+numpy==2.4.6
+chess==1.11.2
+onnxruntime==1.31.0
