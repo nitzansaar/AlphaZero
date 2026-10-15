@@ -17,19 +17,21 @@ CXX = g++
 
 CFLAGS = -O2 -Wall -I.
 
+# Recent LibTorch (2.14 on the GPU box) requires C++20; the pure (no LibTorch)
+# builds stay on C++17.
 # Pure C++17 flags (no LibTorch) for the engine/MCTS/encoding and unit tests.
 PURE_CXXFLAGS = -O2 -std=c++17 -Wall -I.
 
 ifeq ($(UNAME), Darwin)
 # macOS: no PIE / --no-as-needed flags (those are GNU ld only).
-CXXFLAGS = -O2 -std=c++17 -Wall -I. \
+CXXFLAGS = -O2 -std=c++20 -Wall -I. \
            -I$(TORCH)/include \
            -I$(TORCH)/include/torch/csrc/api/include
 LDFLAGS  = -L$(TORCH)/lib -Wl,-rpath,$(TORCH)/lib \
            -ltorch -ltorch_cpu -lc10
 else
 # Linux
-CXXFLAGS = -O2 -std=c++17 -Wall -fno-pie -no-pie -I. \
+CXXFLAGS = -O2 -std=c++20 -Wall -fno-pie -no-pie -I. \
            -I$(TORCH)/include \
            -I$(TORCH)/include/torch/csrc/api/include
 LDFLAGS  = -L$(TORCH)/lib -Wl,-rpath,$(TORCH)/lib \
@@ -61,6 +63,10 @@ test_mcts: $(ENC_CPP) $(MCTS_CPP) tests/test_mcts.cpp
 test_nn: $(ENC_CPP) $(MCTS_CPP) $(NN_CPP) tests/test_nn.cpp
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $^
 
+# Run the C++ search on FENs from stdin (compare against the Python search)
+analyze_fens: $(ENC_CPP) $(MCTS_CPP) $(NN_CPP) tests/analyze_fens.cpp
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $^
+
 # Build + run the pure-C++ tests.  test_encoding needs a reference file; it is
 # generated from Python if missing.
 tests: test_encoding test_mcts
@@ -72,4 +78,4 @@ tests: test_encoding test_mcts
 	./test_mcts
 
 clean:
-	rm -f chess_selfplay test_encoding test_mcts test_nn
+	rm -f chess_selfplay test_encoding test_mcts test_nn analyze_fens

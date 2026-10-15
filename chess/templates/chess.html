@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlphaZero Chess</title>
+    <style>
+        :root {
+            --bg: #F0F0F0;
+            --panel: #FFFFFF;
+            --text: #222;
+            --muted: #666;
+            --light-sq: #EEEED2;
+            --dark-sq: #769656;
+            --last-light: #F6F669;
+            --last-dark: #BACA2B;
+            --select: rgba(20, 85, 200, 0.45);
+            --check: radial-gradient(circle, rgba(255, 0, 0, 0.85) 0%, rgba(255, 0, 0, 0.35) 45%, transparent 75%);
+            --accent: #2196F3;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 12px;
+            display: flex;
+            justify-content: center;
+        }
+        #app {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: min(1000px, 100%);
+        }
+        #left { width: min(600px, 100%); }
+        #right { width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; }
+        #status {
+            background: #90EE90;
+            text-align: center;
+            font-size: 17px;
+            font-weight: bold;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+        }
+        #status.thinking { background: #FFFF99; }
+        #status.over { background: #FFD0A0; }
+        #board-wrap { display: flex; gap: 6px; }
+        #evalbar {
+            width: 18px;
+            border: 2px solid #333;
+            background: #333;
+            position: relative;
+            flex-shrink: 0;
+        }
+        #evalbar-white {
+            position: absolute;
+            left: 0; right: 0;
+            background: #FAFAFA;
+            transition: height 0.4s;
+        }
+        #board {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            aspect-ratio: 1 / 1;
+            border: 2px solid #333;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        .sq {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            cursor: pointer;
+            font-size: min(8vw, 52px);
+            line-height: 1;
+        }
+        .sq.light { background: var(--light-sq); }
+        .sq.dark { background: var(--dark-sq); }
+        .sq.last.light { background: var(--last-light); }
+        .sq.last.dark { background: var(--last-dark); }
+        .sq.selected { box-shadow: inset 0 0 0 100px var(--select); }
+        .sq.check { background-image: var(--check); }
+        .sq.target::after {
+            content: "";
+            position: absolute;
+            width: 30%; height: 30%;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .sq.target.capture::after {
+            width: 92%; height: 92%;
+            background: transparent;
+            border: 5px solid rgba(0, 0, 0, 0.2);
+        }
+        .piece { position: relative; z-index: 1; }
+        .piece.w { color: #FFF; text-shadow: 0 0 2px #000, 0 0 1px #000, 0 0 1px #000; }
+        .piece.b { color: #000; }
+        .coord {
+            position: absolute;
+            font-size: 11px;
+            font-weight: bold;
+            pointer-events: none;
+        }
+        .coord.file { right: 3px; bottom: 2px; }
+        .coord.rank { left: 3px; top: 2px; }
+        .sq.light .coord { color: var(--dark-sq); }
+        .sq.dark .coord { color: var(--light-sq); }
+        .panel {
+            background: var(--panel);
+            border: 1px solid #DDD;
+            border-radius: 5px;
+            padding: 12px;
+        }
+        .panel h3 { margin: 0 0 8px; font-size: 14px; }
+        .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+        .row label { font-size: 13px; color: var(--muted); min-width: 70px; }
+        select, button { font-size: 14px; padding: 6px 10px; border-radius: 5px; }
+        select { border: 1px solid #BBB; background: #FFF; flex: 1; }
+        button { border: none; cursor: pointer; color: #FFF; background: var(--accent); }
+        button.secondary { background: #9E9E9E; }
+        button:disabled { opacity: 0.5; cursor: default; }
+        #moves {
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        #moves .mv { display: grid; grid-template-columns: 34px 1fr 1fr; padding: 2px 0; }
+        #moves .num { color: var(--muted); }
+        #top-moves { font-family: 'Courier New', monospace; font-size: 13px; }
+        #top-moves div { padding: 2px 0; }
+        #eval-text { font-size: 13px; color: var(--muted); margin-top: 6px; }
+        #promo {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+        #promo .choices { background: #FFF; padding: 12px; border-radius: 8px; display: flex; gap: 6px; }
+        #promo .choices div {
+            font-size: 52px;
+            width: 70px; height: 70px;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--light-sq);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div id="left">
+        <div id="status">Loading…</div>
+        <div id="board-wrap">
+            <div id="evalbar" title="Bot's estimate of White's winning chances"><div id="evalbar-white"></div></div>
+            <div id="board"></div>
+        </div>
+    </div>
+    <div id="right">
+        <div class="panel">
+            <h3>New game</h3>
+            <div class="row">
+                <label for="color">Play as</label>
+                <select id="color">
+                    <option value="white">White</option>
+                    <option value="black">Black</option>
+                    <option value="random">Random</option>
+                </select>
+            </div>
+            <div class="row">
+                <label for="sims">Bot strength</label>
+                <select id="sims">
+                    <option value="0">Instinct (no search)</option>
+                    <option value="100">100 simulations</option>
+                    <option value="400" selected>400 simulations</option>
+                    <option value="800">800 simulations</option>
+                    <option value="1600">1600 simulations</option>
+                </select>
+            </div>
+            <div class="row">
+                <button id="new-game">New game</button>
+                <button id="undo" class="secondary">Take back</button>
+                <button id="flip" class="secondary">Flip board</button>
+            </div>
+        </div>
+        <div class="panel">
+            <h3>Bot's analysis</h3>
+            <div id="top-moves"><span style="color: var(--muted)">No bot move yet.</span></div>
+            <div id="eval-text"></div>
+        </div>
+        <div class="panel">
+            <h3>Moves</h3>
+            <div id="moves"></div>
+        </div>
+    </div>
+</div>
+<div id="promo"><div class="choices"></div></div>
+
+<script>
+// Filled glyphs for both colors (colored via CSS); ︎ forces text, not emoji.
+const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const FILES = "abcdefgh";
+
+let state = null;
+let selected = null;
+let flipped = false;
+let busy = false;
+
+const boardEl = document.getElementById("board");
+const statusEl = document.getElementById("status");
+
+function parseFen(fen) {
+    const pieces = {};
+    fen.split(" ")[0].split("/").forEach((row, i) => {
+        let file = 0;
+        for (const ch of row) {
+            if (/\d/.test(ch)) { file += parseInt(ch); continue; }
+            pieces[FILES[file] + (8 - i)] = ch;
+            file++;
+        }
+    });
+    return pieces;
+}
+
+function kingSquare(pieces, color) {
+    const k = color === "white" ? "K" : "k";
+    return Object.keys(pieces).find(sq => pieces[sq] === k);
+}
+
+function render() {
+    if (!state) return;
+    const pieces = parseFen(state.fen);
+    const targets = selected
+        ? state.legal_moves.filter(m => m.startsWith(selected)).map(m => m.slice(2, 4))
+        : [];
+    const last = state.last_move ? [state.last_move.slice(0, 2), state.last_move.slice(2, 4)] : [];
+    const checkSq = state.in_check ? kingSquare(pieces, state.turn) : null;
+
+    boardEl.innerHTML = "";
+    for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+            const file = flipped ? 7 - f : f;
+            const rank = flipped ? r + 1 : 8 - r;
+            const sq = FILES[file] + rank;
+            const el = document.createElement("div");
+            el.className = "sq " + ((file + rank) % 2 === 0 ? "light" : "dark");
+            if (last.includes(sq)) el.classList.add("last");
+            if (sq === selected) el.classList.add("selected");
+            if (sq === checkSq) el.classList.add("check");
+            if (targets.includes(sq)) {
+                el.classList.add("target");
+                if (pieces[sq]) el.classList.add("capture");
+            }
+            const p = pieces[sq];
+            if (p) {
+                const span = document.createElement("span");
+                span.className = "piece " + (p === p.toUpperCase() ? "w" : "b");
+                span.textContent = GLYPH[p.toLowerCase()] + "︎";
+                el.appendChild(span);
+            }
+            if (f === 0) el.insertAdjacentHTML("beforeend", `<span class="coord rank">${rank}</span>`);
+            if (r === 7) el.insertAdjacentHTML("beforeend", `<span class="coord file">${FILES[file]}</span>`);
+            el.addEventListener("click", () => onSquareClick(sq, pieces));
+            boardEl.appendChild(el);
+        }
+    }
+
+    renderStatus();
+    renderMoves();
+    renderAnalysis();
+    document.getElementById("undo").disabled = busy || state.san_moves.length === 0;
+}
+
+function renderStatus() {
+    statusEl.className = "";
+    if (state.result) {
+        statusEl.classList.add("over");
+        const you = state.result.winner === state.human_color ? " — you win!"
+                  : state.result.winner ? " — the bot wins" : "";
+        statusEl.textContent = state.result.text + you;
+    } else if (busy) {
+        statusEl.classList.add("thinking");
+        statusEl.textContent = "Bot is thinking…";
+    } else if (state.human_to_move) {
+        statusEl.textContent = `Your move (${state.human_color})` + (state.in_check ? " — check!" : "");
+    } else {
+        statusEl.textContent = "Bot to move";
+    }
+}
+
+function renderMoves() {
+    const el = document.getElementById("moves");
+    const rows = [];
+    for (let i = 0; i < state.san_moves.length; i += 2) {
+        rows.push(`<div class="mv"><span class="num">${i / 2 + 1}.</span>` +
+                  `<span>${state.san_moves[i]}</span><span>${state.san_moves[i + 1] || ""}</span></div>`);
+    }
+    el.innerHTML = rows.join("");
+    el.scrollTop = el.scrollHeight;
+}
+
+function renderAnalysis() {
+    const p = state.white_win_prob;
+    const fill = document.getElementById("evalbar-white");
+    const whiteShare = p == null ? 0.5 : p;
+    fill.style.height = (whiteShare * 100) + "%";
+    fill.style.top = flipped ? "0" : "";
+    fill.style.bottom = flipped ? "" : "0";
+    document.getElementById("eval-text").textContent =
+        p == null ? "" : `White winning chances (bot's estimate): ${(p * 100).toFixed(0)}%`;
+
+    const tm = document.getElementById("top-moves");
+    if (!state.top_moves || state.top_moves.length === 0) {
+        tm.innerHTML = '<span style="color: var(--muted)">No bot move yet.</span>';
+        return;
+    }
+    tm.innerHTML = state.top_moves.map((m, i) => {
+        const score = m.visits != null ? `${m.visits} visits` : `${(m.prior * 100).toFixed(1)}% prior`;
+        return `<div>${i === 0 ? "▶" : "&nbsp;"} ${m.san.padEnd(8, " ")} ${score}</div>`;
+    }).join("");
+}
+
+function onSquareClick(sq, pieces) {
+    if (!state || busy || !state.human_to_move) return;
+    const own = p => p && ((p === p.toUpperCase()) === (state.turn === "white"));
+
+    if (selected) {
+        const candidates = state.legal_moves.filter(m => m.startsWith(selected + sq));
+        if (candidates.length === 1) { selected = null; return playMove(candidates[0]); }
+        if (candidates.length > 1) { return choosePromotion(candidates); }
+    }
+    selected = own(pieces[sq]) && sq !== selected ? sq : null;
+    render();
+}
+
+function choosePromotion(candidates) {
+    const promo = document.getElementById("promo");
+    const box = promo.querySelector(".choices");
+    const cls = state.turn === "white" ? "w" : "b";
+    box.innerHTML = "";
+    for (const piece of ["q", "r", "b", "n"]) {
+        const uci = candidates.find(m => m.endsWith(piece));
+        if (!uci) continue;
+        const d = document.createElement("div");
+        d.innerHTML = `<span class="piece ${cls}">${GLYPH[piece]}︎</span>`;
+        d.onclick = () => { promo.style.display = "none"; selected = null; playMove(uci); };
+        box.appendChild(d);
+    }
+    promo.style.display = "flex";
+    promo.onclick = e => { if (e.target === promo) promo.style.display = "none"; };
+}
+
+async function post(url, body) {
+    const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+}
+
+async function playMove(uci) {
+    try {
+        state = await post("/move", { uci });
+    } catch (e) {
+        statusEl.textContent = e.message;
+        return;
+    }
+    render();
+    await maybeBotMove();
+}
+
+async function maybeBotMove() {
+    if (!state || state.result || state.human_to_move) return;
+    busy = true;
+    render();
+    try {
+        state = await post("/bot_move");
+    } catch (e) {
+        statusEl.textContent = "Error: " + e.message;
+    } finally {
+        busy = false;
+        render();
+    }
+}
+
+document.getElementById("new-game").onclick = async () => {
+    if (busy) return;
+    selected = null;
+    state = await post("/new_game", {
+        color: document.getElementById("color").value,
+        num_simulations: parseInt(document.getElementById("sims").value),
+    });
+    flipped = state.human_color === "black";
+    render();
+    await maybeBotMove();
+};
+
+document.getElementById("undo").onclick = async () => {
+    if (busy) return;
+    selected = null;
+    state = await post("/undo");
+    render();
+    await maybeBotMove();
+};
+
+document.getElementById("flip").onclick = () => { flipped = !flipped; render(); };
+
+(async () => {
+    const res = await fetch("/state");
+    state = await res.json();
+    flipped = state.human_color === "black";
+    render();
+    await maybeBotMove();
+})();
+</script>
+</body>
+</html>

@@ -28,9 +28,8 @@ def main():
 
     state_path, output_path = sys.argv[1], sys.argv[2]
 
-    model = NeuralNetwork()
     raw = torch.load(state_path, map_location="cpu", weights_only=True)
-    model.load_state_dict(strip_orig_mod(raw))
+    model = NeuralNetwork.from_state_dict(strip_orig_mod(raw))
     model.eval()
 
     scripted = torch.jit.script(model)

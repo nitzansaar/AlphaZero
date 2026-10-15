@@ -1,0 +1,37 @@
+# Chess web app. Copy the checkpoint to serve into chess/deploy_model.pt first:
+#   cp chess/output_chess/models/<n>_best_model.pt chess/deploy_model.pt
+#   docker build -f Dockerfile.chess -t alphazero-chess .
+#   docker run --rm -p 5002:5002 alphazero-chess
+# --preload keeps one session secret across worker recycles (max-requests);
+# with several Cloud Run instances, set FLASK_SECRET_KEY instead.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=5002 \
+    CHESS_MODEL=/app/chess/deploy_model.pt \
+    MAX_SIMULATIONS=1600 \
+    GUNICORN_TIMEOUT=180 \
+    GUNICORN_MAX_REQUESTS=200 \
+    GUNICORN_MAX_REQUESTS_JITTER=50 \
+    MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.0.0" \
+    && pip install --no-cache-dir -r requirements.txt "chess>=1.10"
+
+COPY chess/*.py ./chess/
+COPY chess/templates/ ./chess/templates/
+COPY chess/deploy_model.pt ./chess/deploy_model.pt
+
+WORKDIR /app/chess
+
+EXPOSE 5002
+
+CMD ["sh", "-c", "gunicorn --preload --workers 1 --timeout ${GUNICORN_TIMEOUT} --max-requests ${GUNICORN_MAX_REQUESTS} --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER} --bind 0.0.0.0:${PORT} play_human_vs_bot_flask:app"]
