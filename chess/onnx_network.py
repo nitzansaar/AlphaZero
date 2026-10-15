@@ -22,6 +22,9 @@ def _session_options():
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     # Single-threaded: spinning only burns the vCPU between requests.
     opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    # Flush denormal activations to zero: x86 handles denormals in slow
+    # microcode (export_onnx.py flushes denormal weights for the same reason).
+    opts.add_session_config_entry("session.set_denormal_as_zero", "1")
     return opts
 
 

@@ -10,8 +10,11 @@ graph has a dynamic batch dimension:
     outputs "value"          float32 (batch, 1)     tanh, side to move
             "policy_logits"  float32 (batch, 4672)
 
-The ONNX model is checked against PyTorch on random legal positions before
-it is written; the file is only replaced if the check passes.
+Denormal weights (|w| < float32 tiny, e.g. left by weight decay) are flushed
+to zero: they don't change the outputs, but x86 CPUs process denormals in
+slow microcode (the Gomoku model ran ~10x slower on Cloud Run until flushed).
+The ONNX model is checked against the original PyTorch model on random legal
+positions before it is written; the file is only replaced if the check passes.
 
 Usage:
     python export_onnx.py [<state_dict.pt>] [<output.onnx>]
@@ -38,6 +41,19 @@ OPSET = 18
 # blocks accumulate ~1e-5 relative error, so bound logits relative to scale.
 VALUE_ATOL = 1e-4
 LOGITS_RTOL = 1e-4
+
+
+def flush_denormals(state_dict):
+    """Zero float32 weights below the smallest normal float. Returns (state_dict, count)."""
+    tiny = torch.finfo(torch.float32).tiny
+    out, count = {}, 0
+    for k, v in state_dict.items():
+        if v.dtype == torch.float32:
+            small = (v != 0) & (v.abs() < tiny)
+            count += int(small.sum())
+            v = torch.where(small, torch.zeros_like(v), v)
+        out[k] = v
+    return out, count
 
 
 def export(model, path):
@@ -101,14 +117,17 @@ def main():
 
     raw = torch.load(state_path, map_location="cpu", weights_only=True)
     model = NeuralNetwork.from_state_dict(raw).eval()
+    flushed, n_denormal = flush_denormals(raw)
+    export_model = NeuralNetwork.from_state_dict(flushed).eval()
+    print(f"Flushed {n_denormal}/{sum(v.numel() for v in raw.values())} denormal weights to zero")
 
     # Write next to the destination, then rename, so a failed export or check
     # never leaves a broken model where the server expects one.
     fd, tmp_path = tempfile.mkstemp(suffix=".onnx", dir=os.path.dirname(os.path.abspath(output_path)))
     os.close(fd)
     try:
-        export(model, tmp_path)
-        dv, dp, scale = verify(model, tmp_path)
+        export(export_model, tmp_path)
+        dv, dp, scale = verify(model, tmp_path)  # against the original weights
         print(f"max |diff| vs PyTorch: value {dv:.2e}, policy logits {dp:.2e} "
               f"(max |logit| {scale:.1f})")
         if dv > VALUE_ATOL or dp > LOGITS_RTOL * max(scale, 1.0):
