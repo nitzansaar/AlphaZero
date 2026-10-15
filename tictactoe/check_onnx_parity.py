@@ -7,7 +7,7 @@ check_onnx_parity.py — Check an exported ONNX model against its PyTorch source
   2. Bud's move (search_move, as the web app plays it) with both backends at
      --sims simulations.
   3. opening_book.json entries recomputed with the ONNX backend, since the book
-     was built with PyTorch.
+     was built with PyTorch (an int8 model may differ on a few).
   4. Per-move time for both backends at --sims, each move with a fresh cache.
 
 Usage:
@@ -25,34 +25,11 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("TICTACTOE_MODEL", os.path.join(_HERE, "deploy_model.onnx"))
 
 from config import Config as cfg  # noqa: E402
-from export_onnx import latest_model  # noqa: E402
+from export_onnx import latest_model, sampled_positions  # noqa: E402
 from game import TicTacToe, board_to_canonical_3d  # noqa: E402
 from mcts import MonteCarloTreeSearch  # noqa: E402
 from play_human_vs_bot_flask import (  # noqa: E402
     OPENING_BOOK, CachedEvaluator, load_network, search_move)
-
-
-def sampled_positions(get_vp, n, seed=0):
-    """(state, player) pairs from games where each move is sampled from the policy."""
-    rng = np.random.default_rng(seed)
-    game = TicTacToe()
-    out = []
-    while len(out) < n:
-        state, player = np.zeros(cfg.ACTION_SIZE), 1
-        for _ in range(int(rng.integers(1, 50))):
-            _, policy = get_vp(state, player)
-            p = policy * game.get_valid_moves(state)
-            action = int(rng.choice(cfg.ACTION_SIZE, p=p / p.sum()))
-            state = state.copy()
-            state[action] = player
-            if game.five_through(state * player, action) or not (state == 0).any():
-                break
-            player = -player
-            if rng.random() < 0.15:
-                out.append((state.copy(), player))
-                if len(out) >= n:
-                    break
-    return out
 
 
 def new_mcts(network):

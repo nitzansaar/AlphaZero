@@ -30,16 +30,16 @@ python test_bot_vs_bot.py
 
 ### Play TicTacToe Against the Bot with Docker
 
-The image runs the network on ONNX Runtime instead of PyTorch, so first
-export the checkpoint to ONNX with the training environment (the export checks
-the ONNX outputs against PyTorch before writing the file;
-`check_onnx_parity.py` also compares Bud's moves with each backend). Then
-build the image from the repository root:
+The image runs an int8-quantized network on ONNX Runtime instead of PyTorch,
+so first export the checkpoint with the training environment (the export checks
+the ONNX model against PyTorch, and the int8 model against the float one,
+before writing the file; `check_onnx_parity.py` also compares Bud's moves).
+Then build the image from the repository root:
 
 ```bash
 cd tictactoe
-python export_onnx.py output_tictac/models/31_best_model.pt deploy_model.onnx
-python check_onnx_parity.py        # optional: outputs, moves, opening book, timing
+python export_onnx.py --int8 output_tictac/models/31_best_model.pt   # -> deploy_model_int8.onnx
+python check_onnx_parity.py --onnx deploy_model_int8.onnx           # optional: moves, book, timing
 cd ..
 docker build -t alphazero-tictactoe .
 docker run --rm -p 5001:5001 alphazero-tictactoe

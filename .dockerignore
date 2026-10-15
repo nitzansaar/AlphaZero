@@ -9,7 +9,8 @@ __pycache__
 
 # Large research artifacts that are not needed for the TicTacToe Flask demo.
 # Training output (incl. .pt checkpoints) too: the image serves
-# tictactoe/deploy_model.onnx (export_onnx.py).
+# tictactoe/deploy_model_int8.onnx (export_onnx.py --int8).
+tictactoe/deploy_model.onnx
 go/
 tictactoe/test_output/
 tictactoe/output_tictac/

@@ -1,6 +1,7 @@
-# Gomoku web app, served with ONNX Runtime (no PyTorch). Export the checkpoint
-# to serve into tictactoe/deploy_model.onnx first (needs the training venv):
-#   cd tictactoe && python export_onnx.py output_tictac/models/<n>_best_model.pt deploy_model.onnx
+# Gomoku web app, served with ONNX Runtime (no PyTorch) on an int8 model. Export
+# the checkpoint to serve into tictactoe/deploy_model_int8.onnx first (needs the
+# training venv):
+#   cd tictactoe && python export_onnx.py --int8 output_tictac/models/<n>_best_model.pt
 #   docker build -t alphazero-tictactoe .
 #   docker run --rm -p 5001:5001 alphazero-tictactoe
 FROM python:3.12-slim
@@ -8,7 +9,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=5001 \
-    TICTACTOE_MODEL=/app/tictactoe/deploy_model.onnx \
+    TICTACTOE_MODEL=/app/tictactoe/deploy_model_int8.onnx \
     GUNICORN_TIMEOUT=180 \
     GUNICORN_MAX_REQUESTS=200 \
     GUNICORN_MAX_REQUESTS_JITTER=50 \
@@ -20,7 +21,7 @@ WORKDIR /app
 COPY tictactoe/requirements-serving.txt .
 RUN pip install --no-cache-dir -r requirements-serving.txt
 
-# .dockerignore leaves out training output; the app serves deploy_model.onnx.
+# .dockerignore leaves out training output; the app serves deploy_model_int8.onnx.
 COPY tictactoe/ ./tictactoe/
 
 WORKDIR /app/tictactoe
