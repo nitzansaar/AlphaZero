@@ -6,7 +6,9 @@ web app (play_human_vs_bot_flask.py) and eval_vs_stockfish.py.
     move, info = bot.choose_move(board, num_simulations=400)
 
 The model is chosen by $CHESS_MODEL if set, else the highest-numbered
-{n}_best_model.pt in SAVE_MODEL_PATH (relative to this file).
+{n}_best_model.pt in SAVE_MODEL_PATH (relative to this file). A .onnx model
+(export_onnx.py) runs on ONNX Runtime; anything else is a PyTorch state_dict.
+Each backend is imported only when used, so serving ONNX never imports torch.
 """
 import glob
 import os
@@ -16,7 +18,6 @@ import numpy as np
 from config import Config as cfg
 from game import ChessGame
 from mcts import MonteCarloTreeSearch
-from value_policy_function import ValuePolicyNetwork
 import encoding
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +35,14 @@ def find_latest_model():
     return best[1] if best else None
 
 
+def load_network(model_path):
+    if model_path.endswith(".onnx"):
+        from onnx_network import OnnxValuePolicyNetwork
+        return OnnxValuePolicyNetwork(model_path)
+    from value_policy_function import ValuePolicyNetwork
+    return ValuePolicyNetwork(model_path, use_compile=False)
+
+
 class ChessBot:
     def __init__(self, model_path=None):
         self.model_path = model_path or find_latest_model()
@@ -41,7 +50,7 @@ class ChessBot:
             raise FileNotFoundError(
                 f"No *_best_model.pt in {os.path.join(_HERE, cfg.SAVE_MODEL_PATH)} "
                 "and $CHESS_MODEL is not set")
-        self.network = ValuePolicyNetwork(self.model_path, use_compile=False)
+        self.network = load_network(self.model_path)
         self.game = ChessGame()
         self.mcts = MonteCarloTreeSearch(self.game, self.network.get_vp)
 

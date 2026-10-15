@@ -1,34 +1,33 @@
-# Chess web app. Copy the checkpoint to serve into chess/deploy_model.pt first:
-#   cp chess/output_chess/models/<n>_best_model.pt chess/deploy_model.pt
+# Chess web app, served with ONNX Runtime (no PyTorch). Export the checkpoint
+# to serve into chess/deploy_model.onnx first (needs the training venv):
+#   cd chess && python export_onnx.py output_chess/models/<n>_best_model.pt deploy_model.onnx
 #   docker build -f Dockerfile.chess -t alphazero-chess .
 #   docker run --rm -p 5002:5002 alphazero-chess
-# --preload keeps one session secret across worker recycles (max-requests);
-# with several Cloud Run instances, set FLASK_SECRET_KEY instead.
-FROM python:3.11-slim
+# --preload with PRELOAD_MODEL=1 loads the model once in the gunicorn master
+# (workers fork with it), and keeps one session secret across worker recycles
+# (max-requests); with several Cloud Run instances, set FLASK_SECRET_KEY.
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=5002 \
-    CHESS_MODEL=/app/chess/deploy_model.pt \
+    CHESS_MODEL=/app/chess/deploy_model.onnx \
+    PRELOAD_MODEL=1 \
     MAX_SIMULATIONS=1600 \
     GUNICORN_TIMEOUT=180 \
     GUNICORN_MAX_REQUESTS=200 \
     GUNICORN_MAX_REQUESTS_JITTER=50 \
     MALLOC_ARENA_MAX=2 \
-    OMP_NUM_THREADS=1 \
-    OPENBLAS_NUM_THREADS=1 \
-    MKL_NUM_THREADS=1
+    OMP_NUM_THREADS=1
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.0.0" \
-    && pip install --no-cache-dir -r requirements.txt "chess>=1.10"
+COPY chess/requirements-serving.txt .
+RUN pip install --no-cache-dir -r requirements-serving.txt
 
 COPY chess/*.py ./chess/
 COPY chess/templates/ ./chess/templates/
-COPY chess/deploy_model.pt ./chess/deploy_model.pt
+COPY chess/deploy_model.onnx ./chess/deploy_model.onnx
 
 WORKDIR /app/chess
 
