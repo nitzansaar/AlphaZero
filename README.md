@@ -10,6 +10,7 @@ AlphaZero-style reinforcement learning for board games. Learns through MCTS-guid
 Supports:
 - Connect Five (9x9 board)
 - Go (9x9, and 19x19)
+- Chess
 
 ## Connect Five (TicTacToe)
 
@@ -69,3 +70,55 @@ BOARD_SIZE=19 python analyze_board.py --model models_19x19/10_best_model.pt --si
 go/notebooks/az20_vs_pretrained_katago_19x19.ipynb
 ```
 
+## Chess
+
+Pure self-play from zero is out of reach on a single machine for chess, so the
+network is first trained on strong human games from the
+[Lichess open database](https://database.lichess.org/), then (optionally)
+improved with self-play.
+
+The repo includes a pretrained network, `chess/output_chess/models/1_best_model.pt`
+(15 residual blocks x 192 channels, trained on ~140M positions from games where
+both players are rated 2300+). It predicts the human move in 57% of held-out
+positions and, with 400 MCTS simulations, beat the previous 10x128 network
++26 =13 -1. Against Stockfish 16 limited by `UCI_Elo` (0.1 s/move) it scored
+95% vs 2100, 72.5% vs 2500 and 42.5% vs 2900.
+
+```bash
+cd chess
+pip install -r requirements.txt
+
+# Play in the browser (http://localhost:5002); loads the highest-numbered model
+python play_human_vs_bot_flask.py
+
+# Measure strength against Stockfish at a limited Elo
+python eval_vs_stockfish.py --elo 2100 2500 2900 --games 20 --sims 400
+```
+
+Training a network yourself:
+
+```bash
+# 1. Convert Lichess PGNs (.pgn.zst) into training shards (both players >= 2300, no bullet)
+python prepare_pgn_data.py lichess_db_standard_rated_2026-09.pgn.zst \
+    --out output_chess/supervised --min-elo 2300 --workers 16
+
+# 2. Supervised pretraining -> output_chess/models/<n>_best_model.pt
+#    (~7h for 600k steps on an RTX 4090; --max-positions caps RAM at ~150 bytes/position)
+python pretrain_supervised.py --data output_chess/supervised \
+    --blocks 15 --channels 192 --steps 600000 --compile
+
+# 3. Self-play loop: C++ self-play -> train candidate -> gate against the best model
+make all
+./train.sh 10
+```
+
+Self-play fine-tuning is experimental: in its first runs, candidates trained on
+self-play data did not beat the pretrained network.
+
+Deploy with Docker:
+
+```bash
+cp chess/output_chess/models/1_best_model.pt chess/deploy_model.pt
+docker build -f Dockerfile.chess -t alphazero-chess .
+docker run --rm -p 5002:5002 alphazero-chess
+```

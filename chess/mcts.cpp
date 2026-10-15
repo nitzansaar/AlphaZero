@@ -74,7 +74,12 @@ int mcts_init_root(NodePool *pool, const chess::Board &board)
 /* ── UCB child selection ──────────────────────────────────────────────────
  *
  *   U(s,a) = -Q_adj + C * P(s,a) * sqrt(N_parent) / (1 + N_child)
- *   Q_adj  = (W - virtual_loss) / (N + virtual_loss)
+ *   Q_adj  = (W + virtual_loss) / (N + virtual_loss)
+ *
+ * W is from the child's mover's perspective (the parent's opponent), so a
+ * virtual loss for the parent is a virtual *win* (+1) for the child. With
+ * "W - virtual_loss" an in-flight path looks better, every leaf in a batch
+ * piles onto the same path, and dedup collapses the batch to ~1 evaluation.
  *
  * Returns the pool index of the best child, or -1 if there are none.
  */
@@ -93,7 +98,7 @@ static int select_best_child(const NodePool *pool, int node_idx)
 
         int   Nsa = child->visits + child->virtual_loss;
         float Q = (Nsa > 0)
-                ? (child->total_value - (float)child->virtual_loss) / (float)Nsa
+                ? (child->total_value + (float)child->virtual_loss) / (float)Nsa
                 : 0.0f;
         float U = -Q + g_mcts_c_puct * child->prior * sqrtNs / (1.0f + (float)Nsa);
 

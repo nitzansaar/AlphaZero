@@ -28,11 +28,15 @@ class NeuralNetwork(nn.Module):
 
     Input:  (batch, NUM_INPUT_PLANES, 8, 8)
     Output: (value in [-1, 1], policy_logits over ACTION_SIZE)
+
+    Tower size defaults to the config; checkpoints of other sizes load via
+    from_state_dict, which reads the size from the weights.
     """
 
-    def __init__(self):
+    def __init__(self, num_res_blocks=None, num_channels=None):
         super().__init__()
-        c = cfg.NUM_CHANNELS
+        c = num_channels or cfg.NUM_CHANNELS
+        blocks = num_res_blocks or cfg.NUM_RES_BLOCKS
 
         # Input convolution.
         self.conv_in = nn.Conv2d(cfg.NUM_INPUT_PLANES, c, kernel_size=3, padding=1, bias=False)
@@ -40,7 +44,7 @@ class NeuralNetwork(nn.Module):
         self.relu = nn.ReLU(inplace=True)
 
         # Residual tower.
-        self.res_blocks = nn.ModuleList([ResidualBlock(c) for _ in range(cfg.NUM_RES_BLOCKS)])
+        self.res_blocks = nn.ModuleList([ResidualBlock(c) for _ in range(blocks)])
 
         # Policy head.
         self.policy_conv = nn.Conv2d(c, 32, kernel_size=1, bias=False)
@@ -70,3 +74,13 @@ class NeuralNetwork(nn.Module):
         value = torch.tanh(self.value_fc2(v))
 
         return value, policy
+
+    @classmethod
+    def from_state_dict(cls, state_dict):
+        """Build a network sized to match `state_dict` and load it."""
+        state_dict = {k.replace("_orig_mod.", ""): v for k, v in state_dict.items()}
+        channels = state_dict["conv_in.weight"].shape[0]
+        blocks = 1 + max(int(k.split(".")[1]) for k in state_dict if k.startswith("res_blocks."))
+        model = cls(num_res_blocks=blocks, num_channels=channels)
+        model.load_state_dict(state_dict)
+        return model
