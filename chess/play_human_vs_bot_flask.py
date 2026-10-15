@@ -61,12 +61,27 @@ def game_result(board):
     return {"winner": winner, "text": f"{winner.capitalize()} wins ({reason})"}
 
 
+PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
+
+
+def material(board, color):
+    return sum(v * len(board.pieces(pt, color)) for pt, v in PIECE_VALUES.items())
+
+
 def state_payload(board, extra=None):
     san_moves = []
+    # Pieces each side has taken, as piece letters, cheapest first.
+    captured = {"white": [], "black": []}
     replay = chess.Board()
     for move in board.move_stack:
         san_moves.append(replay.san(move))
+        if replay.is_capture(move):
+            taken = (chess.PAWN if replay.is_en_passant(move)
+                     else replay.piece_type_at(move.to_square))
+            captured["white" if replay.turn == chess.WHITE else "black"].append(taken)
         replay.push(move)
+    captured = {side: [chess.piece_symbol(pt) for pt in sorted(types)]
+                for side, types in captured.items()}
 
     human_color = session.get("human_color", "white")
     human_to_move = (board.turn == chess.WHITE) == (human_color == "white")
@@ -80,6 +95,9 @@ def state_payload(board, extra=None):
         "last_move": board.peek().uci() if board.move_stack else None,
         "in_check": board.is_check(),
         "san_moves": san_moves,
+        "captured": captured,
+        # Material on the board, White minus Black (counts promotions).
+        "material_diff": material(board, chess.WHITE) - material(board, chess.BLACK),
         "result": result,
         "num_simulations": session.get("num_simulations", DEFAULT_SIMULATIONS),
         "white_win_prob": session.get("white_win_prob"),

@@ -49,6 +49,18 @@
         #status.thinking { background: #FFFF99; }
         #status.over { background: #FFD0A0; }
         #board-wrap { display: flex; gap: 6px; }
+        .tray {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 34px;
+            padding: 3px 0 3px 24px;  /* line up with the board, past the eval bar */
+        }
+        .tray .who { font-size: 13px; color: var(--muted); min-width: 34px; }
+        .tray .pieces { display: flex; flex-wrap: wrap; align-items: center; font-size: 26px; line-height: 1; }
+        .tray .group { display: inline-flex; margin-right: 8px; }
+        .tray .group .piece + .piece { margin-left: -0.28em; }  /* stack repeats, chess.com style */
+        .tray .lead { font-size: 13px; font-weight: bold; color: var(--muted); }
         #evalbar {
             width: 18px;
             border: 2px solid #333;
@@ -164,10 +176,12 @@
 <div id="app">
     <div id="left">
         <div id="status">Loading…</div>
+        <div class="tray" id="tray-top"></div>
         <div id="board-wrap">
             <div id="evalbar" title="Bot's estimate of White's winning chances"><div id="evalbar-white"></div></div>
             <div id="board"></div>
         </div>
+        <div class="tray" id="tray-bottom"></div>
     </div>
     <div id="right">
         <div class="panel">
@@ -279,6 +293,7 @@ function render() {
     }
 
     renderStatus();
+    renderCaptured();
     renderMoves();
     renderAnalysis();
     document.getElementById("undo").disabled = busy || state.san_moves.length === 0;
@@ -298,6 +313,30 @@ function renderStatus() {
         statusEl.textContent = `Your move (${state.human_color})` + (state.in_check ? " — check!" : "");
     } else {
         statusEl.textContent = "Bot to move";
+    }
+}
+
+// Each tray shows what one side has taken, next to that side's end of the board.
+function renderCaptured() {
+    const bottomColor = flipped ? "black" : "white";
+    const topColor = bottomColor === "white" ? "black" : "white";
+    const diff = state.material_diff || 0;
+    for (const [id, color] of [["tray-top", topColor], ["tray-bottom", bottomColor]]) {
+        const taken = (state.captured && state.captured[color]) || [];
+        // Captured pieces are the opponent's, so draw them in the opponent's color.
+        const cls = color === "white" ? "b" : "w";
+        const groups = [];
+        for (const p of taken) {
+            if (!groups.length || groups[groups.length - 1][0] !== p) groups.push([p]);
+            else groups[groups.length - 1].push(p);
+        }
+        const pieces = groups.map(g => `<span class="group">` +
+            g.map(p => `<span class="piece ${cls}">${GLYPH[p]}︎</span>`).join("") + `</span>`).join("");
+        const lead = color === "white" ? diff : -diff;
+        const who = color === state.human_color ? "You" : "Bot";
+        document.getElementById(id).innerHTML =
+            `<span class="who">${who}</span><span class="pieces">${pieces}</span>` +
+            (lead > 0 ? `<span class="lead">+${lead}</span>` : "");
     }
 }
 
