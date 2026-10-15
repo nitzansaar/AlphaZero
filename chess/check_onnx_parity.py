@@ -19,30 +19,10 @@ import chess
 import numpy as np
 
 from bot import ChessBot, find_latest_model
+from export_onnx import sampled_positions
 import encoding
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def sampled_positions(network, n, seed=0, max_plies=160):
-    """Positions from games where each move is sampled from the policy."""
-    rng = np.random.default_rng(seed)
-    boards = []
-    while len(boards) < n:
-        board = chess.Board()
-        for _ in range(int(rng.integers(1, max_plies))):
-            if board.is_game_over():
-                break
-            _, policy = network.get_vp(board)
-            moves = encoding.legal_move_index_map(board)
-            idx = list(moves)
-            p = policy[idx] / policy[idx].sum()
-            board.push(moves[idx[int(rng.choice(len(idx), p=p))]])
-            if not board.is_game_over() and rng.random() < 0.08:
-                boards.append(board.copy())
-                if len(boards) >= n:
-                    break
-    return boards
 
 
 def raw_outputs(torch_bot, onnx_bot, boards):

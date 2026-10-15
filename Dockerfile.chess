@@ -1,6 +1,7 @@
-# Chess web app, served with ONNX Runtime (no PyTorch). Export the checkpoint
-# to serve into chess/deploy_model.onnx first (needs the training venv):
-#   cd chess && python export_onnx.py output_chess/models/<n>_best_model.pt deploy_model.onnx
+# Chess web app, served with ONNX Runtime (no PyTorch) on an int8 model. Export
+# the checkpoint to serve into chess/deploy_model_int8.onnx first (needs the
+# training venv):
+#   cd chess && python export_onnx.py --int8 output_chess/models/<n>_best_model.pt
 #   docker build -f Dockerfile.chess -t alphazero-chess .
 #   docker run --rm -p 5002:5002 alphazero-chess
 # --preload with PRELOAD_MODEL=1 loads the model once in the gunicorn master
@@ -11,7 +12,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=5002 \
-    CHESS_MODEL=/app/chess/deploy_model.onnx \
+    CHESS_MODEL=/app/chess/deploy_model_int8.onnx \
     PRELOAD_MODEL=1 \
     MAX_SIMULATIONS=1600 \
     GUNICORN_TIMEOUT=180 \
@@ -27,7 +28,7 @@ RUN pip install --no-cache-dir -r requirements-serving.txt
 
 COPY chess/*.py ./chess/
 COPY chess/templates/ ./chess/templates/
-COPY chess/deploy_model.onnx ./chess/deploy_model.onnx
+COPY chess/deploy_model_int8.onnx ./chess/deploy_model_int8.onnx
 
 WORKDIR /app/chess
 

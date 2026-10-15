@@ -21,6 +21,6 @@ tictactoe/*.gif
 !tictactoe/output_tictac/models/*.pt
 
 # Chess: training output (shards, checkpoints) stays out of the build context.
-# Dockerfile.chess ships only chess/deploy_model.onnx (export_onnx.py).
+# Dockerfile.chess ships only chess/deploy_model_int8.onnx (export_onnx.py --int8).
 chess/output_chess/
 chess/*.ipynb

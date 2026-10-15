@@ -87,6 +87,7 @@ go/backup*
 
 # Large training data files (can be regenerated)
 go/pickles_*/training_dataset.pkl
-# Chess serving model, produced by chess/export_onnx.py
+# Chess serving models, produced by chess/export_onnx.py [--int8]
 chess/deploy_model.onnx
+chess/deploy_model_int8.onnx
 chess/deploy_model.pt

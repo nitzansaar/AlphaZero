@@ -115,16 +115,17 @@ make all
 Self-play fine-tuning is experimental: in its first runs, candidates trained on
 self-play data did not beat the pretrained network.
 
-Deploy with Docker. The image runs the network on ONNX Runtime instead of
-PyTorch (~170 MB instead of ~1.6 GB), so first export the checkpoint to ONNX
-with the training environment. The export checks the ONNX outputs against
-PyTorch before writing the file, and `check_onnx_parity.py` compares the
-moves the bot picks with each backend:
+Deploy with Docker. The image runs an int8-quantized network on ONNX Runtime
+instead of PyTorch (~100 MB instead of ~1.6 GB, and a 400-simulation move in
+about 2 s instead of 6 s on a 2-vCPU Cloud Run instance), so first export the
+checkpoint with the training environment. The export checks the ONNX model
+against PyTorch, and the int8 model against the float one, before writing
+the file; `check_onnx_parity.py` compares the moves the bot picks:
 
 ```bash
 cd chess
-python export_onnx.py output_chess/models/1_best_model.pt deploy_model.onnx
-python check_onnx_parity.py        # optional: outputs, move agreement, timing
+python export_onnx.py --int8 output_chess/models/1_best_model.pt   # -> deploy_model_int8.onnx
+python check_onnx_parity.py --onnx deploy_model_int8.onnx           # optional: moves, timing
 cd ..
 docker build -f Dockerfile.chess -t alphazero-chess .
 docker run --rm -p 5002:5002 alphazero-chess
