@@ -1,0 +1,6 @@
+# Web app / Docker image only (Dockerfile): runs deploy_model.onnx on ONNX
+# Runtime, so no PyTorch. Training and export use the root requirements.txt.
+Flask==3.1.2
+gunicorn==26.0.0
+numpy==2.4.6
+onnxruntime==1.31.0

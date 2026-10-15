@@ -47,6 +47,9 @@ data/self_play/
 # Allow trained models for deployment
 !src/output_tictac/models/*.pt
 
+# Gomoku serving model, produced by tictactoe/export_onnx.py
+tictactoe/deploy_model.onnx
+
 # Logs
 *.log
 runs/

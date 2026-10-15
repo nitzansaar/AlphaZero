@@ -30,12 +30,24 @@ python test_bot_vs_bot.py
 
 ### Play TicTacToe Against the Bot with Docker
 
-To build the image locally, run this from the repository root:
+The image runs the network on ONNX Runtime instead of PyTorch, so first
+export the checkpoint to ONNX with the training environment (the export checks
+the ONNX outputs against PyTorch before writing the file;
+`check_onnx_parity.py` also compares Bud's moves with each backend). Then
+build the image from the repository root:
 
 ```bash
+cd tictactoe
+python export_onnx.py output_tictac/models/31_best_model.pt deploy_model.onnx
+python check_onnx_parity.py        # optional: outputs, moves, opening book, timing
+cd ..
 docker build -t alphazero-tictactoe .
 docker run --rm -p 5001:5001 alphazero-tictactoe
 ```
+
+The web app serves `$TICTACTOE_MODEL` if set (`.onnx` runs on ONNX Runtime and
+needs only `tictactoe/requirements-serving.txt`), else the highest-numbered
+`output_tictac/models/*_best_model.pt` with PyTorch.
 
 Open http://localhost:5001 in your browser.
 

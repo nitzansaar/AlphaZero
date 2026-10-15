@@ -3,7 +3,6 @@ import json
 from collections import OrderedDict
 import numpy as np
 from glob import glob
-import torch
 from flask import Flask, render_template, request, jsonify, session, redirect
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -12,8 +11,6 @@ import secrets
 from config import Config as cfg
 from game import TicTacToe
 from mcts import MonteCarloTreeSearch, Node
-from value_policy_function import ValuePolicyNetwork
-from model import NeuralNetwork
 
 app = Flask(__name__)
 # Cloud Run terminates TLS at its proxy; trust X-Forwarded-* so absolute URLs
@@ -33,8 +30,6 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
 DEFAULT_SIMULATIONS = int(os.environ.get("SIMULATIONS", "1600"))
 MAX_SIMULATIONS = int(os.environ.get("MAX_SIMULATIONS", str(DEFAULT_SIMULATIONS)))
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
-
 # Global model cache
 _model_cache = {
     'path': None,
@@ -45,9 +40,19 @@ _model_cache = {
 
 def load_model():
     """
-    Load the best trained model (highest iteration number).
-    Returns the model path or None if no model found.
+    Find the model to serve: $TICTACTOE_MODEL if set (the Docker image points it
+    at deploy_model.onnx), else the best trained .pt (highest iteration number)
+    that loads. Returns the model path or None if no model found.
     """
+    env_path = os.environ.get("TICTACTOE_MODEL")
+    if env_path:
+        return env_path if os.path.exists(env_path) else None
+
+    # Only the PyTorch path needs torch, so the ONNX image never imports it.
+    import torch
+    from model import NeuralNetwork
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
     # Look for models relative to this script's location
     script_dir = os.path.dirname(os.path.abspath(__file__))
     models_dir = os.path.join(script_dir, "output_tictac/models")
@@ -99,6 +104,15 @@ def load_model():
     return None
 
 
+def load_network(model_path):
+    """A .onnx model runs on ONNX Runtime; anything else is a PyTorch state_dict."""
+    if model_path.endswith(".onnx"):
+        from onnx_network import OnnxValuePolicyNetwork
+        return OnnxValuePolicyNetwork(model_path)
+    from value_policy_function import ValuePolicyNetwork
+    return ValuePolicyNetwork(model_path, use_compile=False)
+
+
 # Bud's precomputed opening move and replies to every first move, made with
 # build_opening_book.py using the same model and search. It's only used for games
 # running at the simulation count it was built with.
@@ -128,9 +142,10 @@ def book_move(state, current_player, num_simulations):
     return entry['action'], np.array(entry['visits'], dtype=float)
 
 
-def search_move(state, current_player, num_simulations):
+def search_move(state, current_player, num_simulations, mcts=None):
     """Run Bud's MCTS from an absolute board state. Returns (action_index, visit_counts)."""
-    _, mcts, _ = initialize_game()
+    if mcts is None:
+        _, mcts, _ = initialize_game()
 
     # Canonicalize state from bot's perspective
     node = Node(prior_prob=0, player=current_player, action_index=None)
@@ -180,7 +195,7 @@ def initialize_game():
 
     # Initialize game components
     game = TicTacToe()
-    vpn = ValuePolicyNetwork(model_path, use_compile=False)
+    vpn = load_network(model_path)
     cache_size = int(os.environ.get("EVAL_CACHE_SIZE", "100000"))
     policy_value_network = CachedEvaluator(vpn.get_vp, cache_size) if cache_size > 0 else vpn.get_vp
     mcts = MonteCarloTreeSearch(game, policy_value_network)
