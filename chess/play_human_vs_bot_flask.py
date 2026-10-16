@@ -14,10 +14,14 @@ import threading
 
 import chess
 from flask import Flask, jsonify, render_template, request, session
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from bot import ChessBot, value_to_white_win_prob
 
 app = Flask(__name__)
+# Cloud Run terminates TLS at its proxy; trust X-Forwarded-* so absolute URLs
+# (the og:image link preview) come out as https://<public host>/...
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
 
 # Each simulation is a sequential CPU forward pass; cap it so a request can't

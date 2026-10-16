@@ -28,6 +28,7 @@ RUN pip install --no-cache-dir -r requirements-serving.txt
 
 COPY chess/*.py ./chess/
 COPY chess/templates/ ./chess/templates/
+COPY chess/static/ ./chess/static/
 COPY chess/deploy_model_int8.onnx ./chess/deploy_model_int8.onnx
 
 WORKDIR /app/chess
