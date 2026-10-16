@@ -438,8 +438,7 @@ async function maybeBotMove() {
     }
 }
 
-document.getElementById("new-game").onclick = async () => {
-    if (busy) return;
+async function newGame() {
     selected = null;
     state = await post("/new_game", {
         color: document.getElementById("color").value,
@@ -448,7 +447,9 @@ document.getElementById("new-game").onclick = async () => {
     flipped = state.human_color === "black";
     render();
     await maybeBotMove();
-};
+}
+
+document.getElementById("new-game").onclick = () => { if (!busy) newGame(); };
 
 document.getElementById("undo").onclick = async () => {
     if (busy) return;
@@ -460,13 +461,17 @@ document.getElementById("undo").onclick = async () => {
 
 document.getElementById("flip").onclick = () => { flipped = !flipped; render(); };
 
-(async () => {
-    const res = await fetch("/state");
-    state = await res.json();
-    flipped = state.human_color === "black";
-    render();
-    await maybeBotMove();
-})();
+// A game lives only as long as the page: warn before a refresh or navigation
+// throws away one in progress (browsers show their own wording).
+window.addEventListener("beforeunload", e => {
+    if (state && !state.result && state.san_moves.length > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+    }
+});
+
+// Every visit (and every reload) starts a fresh game.
+newGame();
 </script>
 </body>
 </html>
