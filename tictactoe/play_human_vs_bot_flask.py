@@ -28,7 +28,7 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
 # Upper bound on MCTS simulations per bot move. Each simulation is a sequential
 # CPU forward pass, so an unbounded value can blow past the gunicorn timeout and
 # starve memory on a small Cloud Run instance.
-# MCTS simulations per Bud move. Set SIMULATIONS on the server to tune strength
+# MCTS simulations per bot move. Set SIMULATIONS on the server to tune strength
 # against response time; rebuild the opening book at the same value.
 DEFAULT_SIMULATIONS = int(os.environ.get("SIMULATIONS", "1600"))
 MAX_SIMULATIONS = int(os.environ.get("MAX_SIMULATIONS", str(DEFAULT_SIMULATIONS)))
@@ -99,7 +99,7 @@ def load_model():
     return None
 
 
-# Bud's precomputed opening move and replies to every first move, made with
+# The bot's precomputed opening move and replies to every first move, made with
 # build_opening_book.py using the same model and search. It's only used for games
 # running at the simulation count it was built with.
 # The first exchange is answered instantly instead of after a several-second search.
@@ -129,7 +129,7 @@ def book_move(state, current_player, num_simulations):
 
 
 def search_move(state, current_player, num_simulations):
-    """Run Bud's MCTS from an absolute board state. Returns (action_index, visit_counts)."""
+    """Run the bot's MCTS from an absolute board state. Returns (action_index, visit_counts)."""
     _, mcts, _ = initialize_game()
 
     # Canonicalize state from bot's perspective

@@ -1,4 +1,4 @@
-"""Precompute Bud's first move and its replies to every first move by black.
+"""Precompute the bot's first move and its replies to every first move by black.
 
 The web app answers these positions from opening_book.json instead of running
 a several-second search, so a new game's first exchange is instant. Re-run this
@@ -25,9 +25,9 @@ def main():
     book = {
         'model': os.path.basename(load_model()),
         'simulations': BOOK_SIMULATIONS,
-        # Bud plays black on an empty board
+        # The bot plays black on an empty board
         'empty': entry(np.zeros(cfg.ACTION_SIZE), 1),
-        # Bud plays white, replying to black's first stone at each square
+        # The bot plays white, replying to black's first stone at each square
         'replies': {},
     }
     for idx in range(cfg.ACTION_SIZE):

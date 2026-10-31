@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Play Gomoku against Bud, an AlphaZero-style AI trained from scratch through self-play. Watch its tree search think in real time.">
+    <meta name="description" content="Play Gomoku against an AlphaZero-style AI trained from scratch through self-play. Watch its tree search think in real time.">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Can you beat Bud at Gomoku?">
-    <meta property="og:description" content="Bud is an AlphaZero-style AI I trained from scratch through self-play, using a neural network and Monte Carlo tree search. See what it's thinking as you play.">
+    <meta property="og:title" content="Can you beat an AlphaZero-style AI at Gomoku?">
+    <meta property="og:description" content="An AlphaZero-style AI I trained from scratch through self-play, using a neural network and Monte Carlo tree search. See what it's thinking as you play.">
     <meta property="og:url" content="{{ request.url_root }}">
     <meta property="og:image" content="{{ url_for('static', filename='og-board.png', _external=True) }}">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="627">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Can you beat Bud at Gomoku?">
-    <meta name="twitter:description" content="Bud is an AlphaZero-style AI I trained from scratch through self-play. See what it's thinking as you play.">
+    <meta name="twitter:title" content="Can you beat an AlphaZero-style AI at Gomoku?">
+    <meta name="twitter:description" content="An AlphaZero-style AI I trained from scratch through self-play. See what it's thinking as you play.">
     <meta name="twitter:image" content="{{ url_for('static', filename='og-board.png', _external=True) }}">
-    <title>Play Gomoku against Bud</title>
+    <title>AlphaZero Gomoku</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
@@ -340,7 +340,7 @@
 <body>
     <main class="layout">
         <header class="title">
-            <h1>Play Gomoku against Bud</h1>
+            <h1>AlphaZero Gomoku</h1>
             <a id="new-game" href="/?new=1" hidden>New game</a>
         </header>
 
@@ -363,7 +363,7 @@
             <div id="choice" class="choice" hidden>
                 <div class="choice-card" role="group" aria-labelledby="choice-title">
                     <h2 id="choice-title">Who goes first?</h2>
-                    <p>Get five in a row before Bud does.</p>
+                    <p>Get five in a row before the AI does.</p>
                     <div class="choice-buttons">
                         <button class="btn btn-primary" onclick="beginGame(1)"><span class="stone black" aria-hidden="true"></span>Go first</button>
                         <button class="btn btn-secondary" onclick="beginGame(-1)"><span class="stone white" aria-hidden="true"></span>Go second</button>
@@ -381,7 +381,7 @@
             </div>
         </div>
 
-        <p class="credit">Bud is an AlphaZero-style AI trained from scratch.</p>
+        <p class="credit">An AlphaZero-style AI trained from scratch through self-play.</p>
 
         <div class="controls" hidden>
             <label class="switch">
@@ -405,7 +405,7 @@
         const ctx = Goban.setup(canvas);
         const N = Goban.N;
         const COLOR_NAME = { 1: 'black', '-1': 'white' };
-        const SIMULATIONS = {{ simulations }};  // MCTS simulations per Bud move (set on the server)
+        const SIMULATIONS = {{ simulations }};  // MCTS simulations per AI move (set on the server)
 
         let gameState = null;
         let processingMove = false;
@@ -638,7 +638,7 @@
                 } else if (outcome === 'win') {
                     setStatus('You won!', 'Your five in a row is marked in gold.', COLOR_NAME[r]);
                 } else {
-                    setStatus('You lost.', "Bud's five in a row is marked in red.", COLOR_NAME[r]);
+                    setStatus('You lost.', "The AI's five in a row is marked in red.", COLOR_NAME[r]);
                 }
                 wrap.classList.toggle('won', outcome === 'win');
                 wrap.classList.toggle('lost', outcome === 'loss');
@@ -654,19 +654,19 @@
             wrap.classList.remove('won', 'lost');
             actions.hidden = true;
             if (gameState.is_human_turn) {
-                const budMove = gameState.last_mcts_chosen_action_index;
-                const played = budMove !== null && budMove !== undefined && gameState.state[budMove] !== 0
-                    ? `Bud played ${Goban.squareName(budMove)}. ` : '';
+                const aiMove = gameState.last_mcts_chosen_action_index;
+                const played = aiMove !== null && aiMove !== undefined && gameState.state[aiMove] !== 0
+                    ? `The AI played ${Goban.squareName(aiMove)}. ` : '';
                 setStatus('Your move.', `${played}You're playing ${COLOR_NAME[human]}. Get five in a row in any direction.`, COLOR_NAME[human]);
             } else {
                 const sims = gameState.num_simulations;
-                setStatus('Bud is thinking…', `Running ${sims} tree-search simulations.`, COLOR_NAME[gameState.current_player]);
+                setStatus('The AI is thinking…', `Running ${sims} tree-search simulations.`, COLOR_NAME[gameState.current_player]);
             }
         }
 
         const RESULT_COPY = {
             win: ['You won!', 'Five in a row against an AI that trained itself on thousands of games.'],
-            loss: ['You lost', 'Bud got five in a row first. Its line is marked in red.'],
+            loss: ['You lost', 'The AI got five in a row first. Its line is marked in red.'],
             draw: ['Draw', 'The board filled up with no five in a row.'],
         };
         let resultDismissed = false;
@@ -722,7 +722,7 @@
             document.getElementById('visit-note').textContent =
                 `From the AI's last move: ${total} simulations. It plays the most-visited point.`;
 
-            // Most visits first; on ties the move Bud played comes first
+            // Most visits first; on ties the move the AI played comes first
             const rows = [...visits.keys()].filter(i => visits[i] > 0)
                 .sort((a, b) => visits[b] - visits[a] || (b === chosen) - (a === chosen));
             listDiv.innerHTML = rows.map(i => `
@@ -880,7 +880,7 @@
                 if (data.success) {
                     loadGameState();
                 } else {
-                    setStatus("Bud couldn't make its move.", 'Start a new game to keep playing.');
+                    setStatus("The AI couldn't make its move.", 'Start a new game to keep playing.');
                 }
             })
             .catch(() => {
